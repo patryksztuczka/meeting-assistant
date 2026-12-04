@@ -752,7 +752,7 @@ describe("step: cancel", () => {
     assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
   });
 
-  it("never asks for a Transcript of a cancelled session", () => {
+  it("hands nothing over for a cancelled session that never recorded", () => {
     const result = run({
       now: "10:12",
       botRunning: false,
@@ -762,6 +762,45 @@ describe("step: cancel", () => {
 
     assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
     assert.isTrue(Option.isNone(result.wakeAt));
+  });
+
+  it("hands a cancelled Recording over to be discarded once its Bot has exited", () => {
+    const cancelled = {
+      session: session({ state: "cancelled", recordingStartedAt: Option.some(at("10:05")) }),
+      memory: memory({ stopRequestedAt: Option.some(at("10:10")) }),
+    };
+
+    assert.deepStrictEqual(outcome(run({ ...cancelled, now: "10:10:30" })).commands, []);
+
+    const handedOver = run({ ...cancelled, now: "10:10:45", botRunning: false });
+
+    assert.deepStrictEqual(outcome(handedOver).commands, ["RequestTranscription"]);
+    assert.strictEqual(iso(Option.getOrThrow(handedOver.wakeAt)), iso(at("10:11")));
+
+    const afterwards = run({
+      ...cancelled,
+      memory: handedOver.memory,
+      now: "10:11",
+      botRunning: false,
+    });
+
+    assert.deepStrictEqual(outcome(afterwards).commands, []);
+    assert.isTrue(Option.isNone(afterwards.wakeAt));
+  });
+
+  it("hands the Recording over at once when its Bot is already gone at cancel", () => {
+    const result = run({
+      now: "10:10",
+      botRunning: false,
+      session: recordingSince("10:05"),
+      message: cancel,
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "cancelled",
+      reason: "cancelled_by_owner",
+      commands: ["RequestTranscription"],
+    });
   });
 });
 

@@ -154,6 +154,12 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
         const session = yield* current;
 
         if (Option.isNone(session)) {
+          const leftover = yield* runner.observe;
+
+          if (leftover.running) {
+            yield* runner.kill;
+          }
+
           yield* host.forget;
           yield* Effect.logWarning("Bot Session to drive not found", { botSessionId });
 

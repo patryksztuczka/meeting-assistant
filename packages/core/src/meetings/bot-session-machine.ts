@@ -572,11 +572,26 @@ const settleProcessing = (decision: Decision, { botRunning, now }: Observed): Se
   });
 };
 
-const settleEnded = (decision: Decision, { botRunning, now }: Observed): Settled => {
+const handOverCancelledRecording = (decision: Decision, now: DateTime.Utc): Settled =>
+  Option.isSome(decision.memory.transcriptionRequestedAt)
+    ? settled(decision, Option.none())
+    : settled(decision, Option.some(after(now, botSessionTiming.wakeEvery)), {
+        memory: { ...decision.memory, transcriptionRequestedAt: Option.some(now) },
+        commands: [requestTranscription],
+      });
+
+const settleEnded = (
+  decision: Decision,
+  state: BotSessionState,
+  session: BotSessionRecord,
+  { botRunning, now }: Observed,
+): Settled => {
   const soon = Option.some(after(now, botSessionTiming.wakeEvery));
 
   if (!botRunning) {
-    return settled(decision, Option.none());
+    return state === "cancelled" && Option.isSome(session.recordingStartedAt)
+      ? handOverCancelledRecording(decision, now)
+      : settled(decision, Option.none());
   }
 
   if (decision.commands.some(BotCommand.guards.KillBot)) {
@@ -607,7 +622,7 @@ const settle = (decision: Decision, { session, observed }: StepInput): Settled =
     case "processing":
       return settleProcessing(decision, observed);
     default:
-      return settleEnded(decision, observed);
+      return settleEnded(decision, state, session, observed);
   }
 };
 

@@ -527,6 +527,69 @@ describe("BotSessionDriver.receive", () => {
     }),
   );
 
+  it.effect("hands a cancelled Recording over once its Bot has left, then forgets", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:30");
+
+      const { world, driver } = yield* makeWorld({
+        session: {
+          ...scheduledSession,
+          state: "recording",
+          attempt: 1,
+          recordingStartedAt: Option.some(at("10:05")),
+        },
+        running: true,
+      });
+
+      yield* driver.receive(BotSessionMessage.cases.Cancel.make({ by: ana }));
+      yield* Ref.set(world.running, false);
+      yield* atTime("10:30:15");
+      yield* driver.receive(wake);
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), [
+        "commit:cancelled:cancelled_by_owner",
+        "stop",
+        "publish",
+      ]);
+      assert.strictEqual(iso(Option.getOrThrow(yield* Ref.get(world.alarm))), iso(at("10:30:30")));
+
+      yield* atTime("10:30:30");
+      yield* driver.receive(wake);
+
+      assert.deepStrictEqual((yield* Ref.get(world.log)).length, 3);
+      assert.isTrue(Option.isNone(yield* Ref.get(world.memory)));
+      assert.isTrue(Option.isNone(yield* Ref.get(world.alarm)));
+    }),
+  );
+
+  it.effect("kills a leftover Bot before forgetting a Bot Session that no longer exists", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:30");
+
+      const { world, driver } = yield* makeWorld({
+        store: () => ({ loadBotSession: () => Effect.succeedNone }),
+        memory: Option.some({
+          attempt: 1,
+          attemptStartedAt: Option.some(at("10:00")),
+          lastReportAt: Option.some(at("10:29:55")),
+          lastReportSeq: 12,
+          restarts: [],
+          stopRequestedAt: Option.none(),
+          transcriptionRequestedAt: Option.none(),
+          waitingSince: Option.none(),
+        }),
+        running: true,
+      });
+
+      const receipt = yield* driver.receive(wake);
+
+      assert.strictEqual(receipt, "unknown_session");
+      assert.deepStrictEqual(yield* Ref.get(world.log), ["kill"]);
+      assert.isFalse(yield* Ref.get(world.running));
+      assert.isTrue(Option.isNone(yield* Ref.get(world.memory)));
+    }),
+  );
+
   it.effect("forgets its memory when the Bot Session no longer exists", () =>
     Effect.gen(function* () {
       yield* atTime("10:30");
