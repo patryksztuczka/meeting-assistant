@@ -7,6 +7,7 @@ import {
   BotNotCancellableError,
   BotSessionUnreachableError,
   MeetingNotFoundError,
+  MeetingNotSkippableError,
 } from "./meeting.errors.ts";
 import { Meeting, MeetingId, MeetingLink, MeetingRangeInput, MeetingSummary } from "./meeting.ts";
 
@@ -52,6 +53,17 @@ export const ListMeetings = defineContract("listMeetings", {
   failure: Schema.Never,
   annotations: { readOnly: true, idempotent: true },
   http: { method: "GET", path: "/" },
+});
+
+export const SkipMeeting = defineContract("skipMeeting", {
+  title: "Skip a meeting",
+  description:
+    "Send no Notetaker to one calendar Meeting the signed-in User owns, leaving their Bot Policy as it is. A Notetaker already scheduled is cancelled before this returns. Pass the Meeting id from listMeetings. Fails with MeetingNotSkippableError for an Ad-hoc Meeting or one the Notetaker already joined; call cancelBot for those.",
+  input: Schema.Struct({ id: MeetingId }),
+  output: Meeting,
+  failure: Schema.Union([MeetingNotFoundError, MeetingNotSkippableError]),
+  annotations: { destructive: true, idempotent: true },
+  http: { method: "POST", path: "/:id/skip" },
 });
 
 export const MeetingsContracts = [SendBot, CancelBot, GetMeeting, ListMeetings] as const;

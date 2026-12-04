@@ -20,3 +20,18 @@ export class BotSessionUnreachableError extends Schema.TaggedError<
   BotSessionUnreachableError,
   { readonly brand: unique symbol }
 >()("BotSessionUnreachableError", { meetingId: MeetingId }, { httpApiStatus: 503 }) {}
+
+export class MeetingNotSkippableError extends Schema.TaggedError<
+  MeetingNotSkippableError,
+  { readonly brand: unique symbol }
+>()(
+  "MeetingNotSkippableError",
+  { meetingId: MeetingId, reason: Schema.Literals(["ad_hoc", "already_joined"]) },
+  { httpApiStatus: 409 },
+) {
+  override get message(): string {
+    return this.reason === "ad_hoc"
+      ? "Only a calendar Meeting can be skipped. Call cancelBot to stop this Notetaker."
+      : "The Notetaker already joined this Meeting. Call cancelBot to stop it.";
+  }
+}
