@@ -54,7 +54,7 @@ const OptionalTime = Schema.OptionFromNullOr(Schema.DateTimeUtcFromString);
 
 export const PreJoin = Schema.Struct({
   scheduledFor: Schema.DateTimeUtcFromString,
-  askedAt: Schema.DateTimeUtcFromString,
+  since: Schema.DateTimeUtcFromString,
   outcome: Schema.Literals(["pending", ...CheckOutcome.literals]),
 });
 
@@ -412,6 +412,7 @@ const recordCheck = (
     scheduledFor,
     outcome,
   }: { readonly scheduledFor: DateTime.Utc; readonly outcome: CheckOutcome },
+  now: DateTime.Utc,
 ): DriverMemory =>
   Option.match(
     Option.filter(memory.preJoin, (preJoin) =>
@@ -419,7 +420,10 @@ const recordCheck = (
     ),
     {
       onNone: () => memory,
-      onSome: (preJoin) => ({ ...memory, preJoin: Option.some({ ...preJoin, outcome }) }),
+      onSome: (preJoin) => ({
+        ...memory,
+        preJoin: Option.some({ ...preJoin, outcome, since: now }),
+      }),
     },
   );
 
@@ -440,7 +444,7 @@ const transition = (input: StepInput): Decision =>
     TranscriptionFinished: ({ outcome }) => finishTranscription(input, outcome),
     BotReported: ({ envelope }) => onBotReported(input, envelope),
     UnknownReport: (heard) => onUnknownReport(input, heard),
-    CalendarChecked: (checked) => keep(recordCheck(input.memory, checked)),
+    CalendarChecked: (checked) => keep(recordCheck(input.memory, checked, input.observed.now)),
   });
 
 const isLost = (memory: DriverMemory, { botRunning, now }: Observed): boolean => {
@@ -597,7 +601,7 @@ const askCalendar = (session: BotSessionRecord, memory: DriverMemory, now: DateT
     ...memory,
     preJoin: Option.some({
       scheduledFor: session.scheduledFor,
-      askedAt: now,
+      since: now,
       outcome: "pending" as const,
     }),
   },
@@ -705,7 +709,7 @@ const beforeCalendarJoin = (
 
   return Option.match(checkFor(memory, session.scheduledFor), {
     onNone: () => askCalendar(session, memory, now),
-    onSome: ({ outcome, askedAt }) => {
+    onSome: ({ outcome, since }) => {
       if (reached(now, session.scheduledFor)) {
         return startFirstAttempt(
           session,
@@ -716,7 +720,7 @@ const beforeCalendarJoin = (
       }
 
       const askAgain =
-        outcome !== "checked" && reached(now, after(askedAt, botSessionTiming.wakeEvery));
+        outcome !== "checked" && reached(now, after(since, botSessionTiming.wakeEvery));
 
       return askAgain ? askCalendar(session, memory, now) : keep(memory);
     },
@@ -827,7 +831,7 @@ const calendarWake = (
 
   return Option.match(checkFor(decision.memory, session.scheduledFor), {
     onNone: () => atOrSoon(checkTimeOf(target)),
-    onSome: ({ outcome, askedAt }) => {
+    onSome: ({ outcome, since }) => {
       switch (outcome) {
         case "pending":
           return soon;
@@ -835,7 +839,7 @@ const calendarWake = (
           return atOrSoon(session.scheduledFor);
         case "unavailable":
           return atOrSoon(
-            DateTime.min(after(askedAt, botSessionTiming.wakeEvery), session.scheduledFor),
+            DateTime.min(after(since, botSessionTiming.wakeEvery), session.scheduledFor),
           );
       }
     },

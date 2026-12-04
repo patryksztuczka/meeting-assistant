@@ -1,11 +1,13 @@
-import type { MeetingId } from "@meeting-assistant/domain/meetings/meeting";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-import type { CalendarUnavailableError } from "../calendar/index.ts";
+import type { CalendarUnavailableError, ICalUId } from "../calendar/index.ts";
+import type { MeetingPlanConflictError } from "./meetings.errors.ts";
 
 export interface PreJoinCheckApi {
-  readonly check: (meetingId: MeetingId) => Effect.Effect<void, CalendarUnavailableError>;
+  readonly check: (
+    iCalUId: ICalUId,
+  ) => Effect.Effect<void, CalendarUnavailableError | MeetingPlanConflictError>;
 }
 
 export class PreJoinCheck extends Context.Service<PreJoinCheck, PreJoinCheckApi>()(

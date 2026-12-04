@@ -2,13 +2,14 @@ import { Context, DateTime, Effect, Layer, Option, Ref, Semaphore } from "effect
 
 import { BotRunner } from "./bot-runner.ts";
 import { BotSessionHost } from "./bot-session-host.ts";
-import { BotCommand, isEnded, memoryFor, step } from "./bot-session-machine.ts";
-import type { BotSessionMessage, Receipt } from "./bot-session-machine.ts";
+import { BotCommand, BotSessionMessage, isEnded, memoryFor, step } from "./bot-session-machine.ts";
+import type { CheckOutcome, Receipt } from "./bot-session-machine.ts";
 import type { DriverMemory, Step, StepInput } from "./bot-session-machine.ts";
 import { botSessionTiming } from "./bot-session-timing.ts";
 import { MeetingStore } from "./meeting.store.ts";
 import type { BotSessionRecord, SessionChange } from "./meeting.store.ts";
 import { BotSessionUnavailableError, RecordingPartRejectedError } from "./meetings.errors.ts";
+import { PreJoinCheck } from "./pre-join-check.ts";
 import { RecordingArchive } from "./recording-archive.ts";
 import type { RecordingPart } from "./recording-archive.ts";
 import { RecordingStoppedPublisher } from "./recording-stopped.ts";
@@ -27,6 +28,10 @@ const applyChange = (session: BotSessionRecord, change: SessionChange): BotSessi
   state: change.state,
   version: session.version + 1,
   attempt: change.attempt ?? session.attempt,
+  scheduledFor: change.scheduledFor ?? session.scheduledFor,
+  link: change.link ?? session.link,
+  notetakerName: change.notetakerName ?? session.notetakerName,
+  chatMessage: change.chatMessage ?? session.chatMessage,
   recordingStartedAt: Option.orElse(
     Option.fromUndefinedOr(change.recordingStartedAt),
     () => session.recordingStartedAt,
@@ -48,6 +53,7 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
       const runner = yield* BotRunner;
       const archive = yield* RecordingArchive;
       const publisher = yield* RecordingStoppedPublisher;
+      const preJoin = yield* PreJoinCheck;
       const loaded = yield* Ref.make(Option.none<BotSessionRecord>());
       const oneAtATime = yield* Semaphore.make(1);
 
@@ -148,7 +154,81 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
             ),
           );
 
-      const run = (memory: DriverMemory, now: DateTime.Utc) =>
+      const askCalendar = (session: BotSessionRecord): Effect.Effect<CheckOutcome> =>
+        Option.match(session.target, {
+          onNone: () => Effect.succeed("unavailable" as const),
+          onSome: ({ iCalUId }) =>
+            preJoin.check(iCalUId).pipe(
+              Effect.timeout(botSessionTiming.preJoinCheckWithin),
+              Effect.as("checked" as const),
+              Effect.catch((error) =>
+                Effect.as(
+                  Effect.logWarning("Pre-join check failed; the Bot joins the stored Meeting", {
+                    botSessionId,
+                    error,
+                  }),
+                  "unavailable" as const,
+                ),
+              ),
+            ),
+        });
+
+      const handle = (
+        message: BotSessionMessage,
+      ): Effect.Effect<Receipt, BotSessionUnavailableError> =>
+        Effect.gen(function* () {
+          const now = yield* DateTime.now;
+          const session = yield* BotSessionMessage.guards.Wake(message) ? load : current;
+
+          if (Option.isNone(session)) {
+            return yield* vanished;
+          }
+
+          const kept = yield* host.loadMemory;
+          const observation = yield* runner.observe;
+
+          const decision = yield* decide({
+            session: session.value,
+            memory: memoryFor(kept, session.value, now),
+            observed: { botRunning: observation.running, now },
+            message,
+          });
+
+          if (Option.isNone(decision)) {
+            return yield* vanished;
+          }
+
+          const decided = decision.value;
+
+          const stateAfter = Option.match(decided.change, {
+            onNone: () => session.value.state,
+            onSome: (change) => change.state,
+          });
+
+          if (isEnded(stateAfter) && Option.isNone(decided.wakeAt)) {
+            yield* host.forget;
+
+            return decided.receipt;
+          }
+
+          yield* host.saveMemory(decided.memory);
+          yield* host.wakeAt(decided.wakeAt);
+          yield* Effect.forEach(decided.commands, run(session.value, decided.memory, now), {
+            discard: true,
+          });
+
+          return decided.receipt;
+        });
+
+      const checkCalendar = (session: BotSessionRecord, scheduledFor: DateTime.Utc) =>
+        Effect.gen(function* () {
+          const outcome = yield* askCalendar(session);
+
+          yield* Ref.set(loaded, Option.none());
+          yield* handle(BotSessionMessage.cases.CalendarChecked.make({ scheduledFor, outcome }));
+        });
+
+      const run = (session: BotSessionRecord, memory: DriverMemory, now: DateTime.Utc) =>
         BotCommand.match({
           StartBot: ({ launch }) =>
             runner
@@ -161,49 +241,11 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
           StopBot: () => runner.stop,
           KillBot: () => runner.kill,
           RequestTranscription: () => requestTranscription(memory, now),
-          CheckCalendar: () => Effect.void,
+          CheckCalendar: ({ scheduledFor }) => checkCalendar(session, scheduledFor),
         });
 
       const receive = Effect.fn("BotSessionDriver.receive")(function* (message: BotSessionMessage) {
-        const now = yield* DateTime.now;
-        const session = yield* current;
-
-        if (Option.isNone(session)) {
-          return yield* vanished;
-        }
-
-        const kept = yield* host.loadMemory;
-        const observation = yield* runner.observe;
-
-        const decision = yield* decide({
-          session: session.value,
-          memory: memoryFor(kept, session.value, now),
-          observed: { botRunning: observation.running, now },
-          message,
-        });
-
-        if (Option.isNone(decision)) {
-          return yield* vanished;
-        }
-
-        const decided = decision.value;
-
-        const stateAfter = Option.match(decided.change, {
-          onNone: () => session.value.state,
-          onSome: (change) => change.state,
-        });
-
-        if (isEnded(stateAfter) && Option.isNone(decided.wakeAt)) {
-          yield* host.forget;
-
-          return decided.receipt;
-        }
-
-        yield* host.saveMemory(decided.memory);
-        yield* host.wakeAt(decided.wakeAt);
-        yield* Effect.forEach(decided.commands, run(decided.memory, now), { discard: true });
-
-        return decided.receipt;
+        return yield* handle(message);
       }, oneAtATime.withPermits(1));
 
       const touch = (attempt: number) =>

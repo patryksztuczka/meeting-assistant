@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { UserId } from "@meeting-assistant/domain/identity/user";
 import { BotReport } from "@meeting-assistant/domain/meetings/bot-protocol";
-import type { BotReportEnvelope } from "@meeting-assistant/domain/meetings/bot-protocol";
+import type { BotLaunch, BotReportEnvelope } from "@meeting-assistant/domain/meetings/bot-protocol";
 import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
-import { DateTime, Duration, Effect, Exit, Layer, Option, Ref } from "effect";
+import { DateTime, Duration, Effect, Exit, Fiber, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
+import { CalendarUnavailableError, ICalUId } from "../calendar/index.ts";
 import { defaultOrganizationPolicy, leaveRulesOf } from "../organization/index.ts";
 import { BotRunner } from "./bot-runner.ts";
 import { BotSessionDriver } from "./bot-session-driver.service.ts";
@@ -13,13 +14,20 @@ import { BotSessionHost } from "./bot-session-host.ts";
 import { BotSessionMessage, TranscriptionOutcome } from "./bot-session-machine.ts";
 import type { DriverMemory } from "./bot-session-machine.ts";
 import { MeetingStore } from "./meeting.store.ts";
-import type { BotSessionRecord, MeetingStoreApi } from "./meeting.store.ts";
+import type {
+  BotSessionRecord,
+  CalendarTarget,
+  MeetingStoreApi,
+  SessionChange,
+} from "./meeting.store.ts";
 import {
   BotStartError,
   RecordingStoppedPublishError,
   RecordingWriteError,
 } from "./meetings.errors.ts";
 import type { BotSessionUnavailableError, RecordingPartRejectedError } from "./meetings.errors.ts";
+import { PreJoinCheck } from "./pre-join-check.ts";
+import type { PreJoinCheckApi } from "./pre-join-check.ts";
 import { RecordingArchive, RecordingPart } from "./recording-archive.ts";
 import { RecordingStoppedPublisher } from "./recording-stopped.ts";
 
@@ -82,6 +90,7 @@ interface WorldOptions {
   readonly startFails?: boolean;
   readonly archiveFails?: boolean;
   readonly saveFailsOnce?: boolean;
+  readonly preJoin?: (world: World) => PreJoinCheckApi["check"];
 }
 
 interface World {
@@ -93,6 +102,9 @@ interface World {
   readonly publishFails: Ref.Ref<boolean>;
   readonly saveFails: Ref.Ref<boolean>;
   readonly log: Ref.Ref<ReadonlyArray<string>>;
+  readonly changes: Ref.Ref<ReadonlyArray<SessionChange>>;
+  readonly launches: Ref.Ref<ReadonlyArray<BotLaunch>>;
+  readonly starts: Ref.Ref<ReadonlyArray<DateTime.Utc>>;
 }
 
 const record = (world: World, entry: string) => Ref.update(world.log, (log) => [...log, entry]);
@@ -117,7 +129,12 @@ const postgresStore = (world: World): Partial<MeetingStoreApi> => ({
           state: change.state,
           version: current.version + 1,
           attempt: change.attempt ?? current.attempt,
+          scheduledFor: change.scheduledFor ?? current.scheduledFor,
+          link: change.link ?? current.link,
+          notetakerName: change.notetakerName ?? current.notetakerName,
+          chatMessage: change.chatMessage ?? current.chatMessage,
         });
+        yield* Ref.update(world.changes, (changes) => [...changes, change]);
         yield* record(world, `commit:${change.state}:${change.reason}`);
 
         return "committed" as const;
@@ -136,6 +153,9 @@ const makeWorld = (options: WorldOptions) =>
       publishFails: yield* Ref.make(false),
       saveFails: yield* Ref.make(options.saveFailsOnce ?? false),
       log: yield* Ref.make<ReadonlyArray<string>>([]),
+      changes: yield* Ref.make<ReadonlyArray<SessionChange>>([]),
+      launches: yield* Ref.make<ReadonlyArray<BotLaunch>>([]),
+      starts: yield* Ref.make<ReadonlyArray<DateTime.Utc>>([]),
     };
 
     const host = Layer.succeed(BotSessionHost, {
@@ -161,7 +181,14 @@ const makeWorld = (options: WorldOptions) =>
           ? Effect.fail(
               new BotStartError({ botSessionId, attempt: launch.attempt, cause: "no capacity" }),
             )
-          : Effect.andThen(record(world, `start:${launch.attempt}`), Ref.set(world.running, true)),
+          : Effect.andThen(
+              record(world, `start:${launch.attempt}`),
+              Ref.set(world.running, true),
+            ).pipe(
+              Effect.andThen(Ref.update(world.launches, (launches) => [...launches, launch])),
+              Effect.andThen(DateTime.now),
+              Effect.flatMap((now) => Ref.update(world.starts, (starts) => [...starts, now])),
+            ),
       stop: record(world, "stop"),
       kill: Effect.andThen(record(world, "kill"), Ref.set(world.running, false)),
     });
@@ -186,10 +213,16 @@ const makeWorld = (options: WorldOptions) =>
 
     const store = Layer.mock(MeetingStore, (options.store ?? postgresStore)(world));
 
+    const preJoin = Layer.succeed(PreJoinCheck, {
+      check: (options.preJoin ?? ((current) => (iCalUId) => record(current, `check:${iCalUId}`)))(
+        world,
+      ),
+    });
+
     const driver = yield* BotSessionDriver.pipe(
       Effect.provide(
         BotSessionDriver.layer.pipe(
-          Layer.provide(Layer.mergeAll(store, host, runner, archive, publisher)),
+          Layer.provide(Layer.mergeAll(store, host, runner, archive, publisher, preJoin)),
         ),
       ),
     );
@@ -659,6 +692,275 @@ const rejection = (
     Effect.as("accepted"),
     Effect.catchTag("RecordingPartRejectedError", (error) => Effect.succeed(error.reason)),
   );
+
+const iCalUId = ICalUId.make("040000008200E00074C5B7101A82E00800000000F0C9F3");
+
+const teamsLink = MeetingLink.make("https://teams.microsoft.com/meet/4387520962?p=Xc9Rk2");
+
+const meetingAt = (startsAt: string, overrides: Partial<CalendarTarget> = {}): CalendarTarget => ({
+  iCalUId,
+  startsAt: at(startsAt),
+  link: scheduledSession.link,
+  notetakerName: scheduledSession.notetakerName,
+  chatMessage: scheduledSession.chatMessage,
+  standing: "attend",
+  ...overrides,
+});
+
+const calendarSession: BotSessionRecord = {
+  ...scheduledSession,
+  scheduledFor: at("09:59"),
+  target: Option.some(meetingAt("10:00")),
+};
+
+const planned = (world: World, target: CalendarTarget) =>
+  Ref.update(world.postgres, (session) => ({ ...session, target: Option.some(target) }));
+
+const MAX_ALARMS = 40;
+
+const fireAlarmsUntil = (world: World, driver: BotSessionDriver["Service"], until: string) =>
+  Effect.gen(function* () {
+    for (let fired = 0; fired < MAX_ALARMS; fired += 1) {
+      const alarm = yield* Ref.get(world.alarm);
+
+      if (Option.isNone(alarm) || DateTime.isGreaterThan(alarm.value, at(until))) {
+        return;
+      }
+
+      yield* TestClock.setTime(DateTime.toEpochMillis(alarm.value));
+      yield* driver.receive(wake);
+    }
+  });
+
+const startTimes = (world: World) => Effect.map(Ref.get(world.starts), (starts) => starts.map(iso));
+
+describe("BotSessionDriver.receive: a calendar Meeting", () => {
+  it.effect("asks the calendar 2 minutes before the start and starts the Bot on time", () =>
+    Effect.gen(function* () {
+      yield* atTime("09:00");
+      const { world, driver } = yield* makeWorld({ session: calendarSession });
+
+      yield* driver.receive(wake);
+      yield* fireAlarmsUntil(world, driver, "10:00");
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), [
+        `check:${iCalUId}`,
+        "commit:starting:bot_started",
+        "start:1",
+      ]);
+      assert.deepStrictEqual(yield* startTimes(world), [iso(at("09:59"))]);
+    }),
+  );
+
+  const moves = [
+    { label: "60 minutes later", movedAt: "09:42", startsAt: "11:00", joinsAt: "10:59" },
+    { label: "30 minutes later", movedAt: "09:42", startsAt: "10:30", joinsAt: "10:29" },
+    { label: "30 minutes earlier", movedAt: "09:20", startsAt: "09:30", joinsAt: "09:29" },
+    { label: "5 minutes before the start", movedAt: "09:55", startsAt: "10:30", joinsAt: "10:29" },
+  ] as const;
+
+  for (const { label, movedAt, startsAt, joinsAt } of moves) {
+    it.effect(`sends one Notetaker at the new time when the Meeting moved ${label}`, () =>
+      Effect.gen(function* () {
+        yield* atTime("09:00");
+        const { world, driver } = yield* makeWorld({ session: calendarSession });
+
+        yield* driver.receive(wake);
+        yield* fireAlarmsUntil(world, driver, movedAt);
+        yield* atTime(movedAt);
+        yield* planned(world, meetingAt(startsAt));
+        yield* driver.receive(wake);
+        yield* fireAlarmsUntil(world, driver, joinsAt);
+
+        assert.deepStrictEqual(yield* startTimes(world), [iso(at(joinsAt))]);
+        assert.strictEqual(
+          Option.getOrThrow((yield* Ref.get(world.changes))[0]?.detail ?? Option.none()),
+          `10:00 to ${startsAt}; the Notetaker joins at ${joinsAt}`,
+        );
+      }),
+    );
+  }
+
+  it.effect("finds a move nobody reported in the Pre-join check and joins at the new time", () =>
+    Effect.gen(function* () {
+      yield* atTime("09:00");
+
+      const { world, driver } = yield* makeWorld({
+        session: calendarSession,
+        preJoin: (current) => (checked) =>
+          Effect.andThen(record(current, `check:${checked}`), planned(current, meetingAt("11:00"))),
+      });
+
+      yield* driver.receive(wake);
+      yield* fireAlarmsUntil(world, driver, "10:59");
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), [
+        `check:${iCalUId}`,
+        "commit:scheduled:rescheduled",
+        `check:${iCalUId}`,
+        "commit:starting:bot_started",
+        "start:1",
+      ]);
+      assert.deepStrictEqual(yield* startTimes(world), [iso(at("10:59"))]);
+    }),
+  );
+
+  it.effect("sends no Notetaker to a Meeting the Pre-join check finds cancelled", () =>
+    Effect.gen(function* () {
+      yield* atTime("09:58");
+
+      const { world, driver } = yield* makeWorld({
+        session: calendarSession,
+        preJoin: (current) => () => planned(current, meetingAt("10:00", { standing: "cancelled" })),
+      });
+
+      yield* driver.receive(wake);
+      yield* fireAlarmsUntil(world, driver, "11:00");
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), ["commit:cancelled:meeting_cancelled"]);
+      assert.deepStrictEqual(yield* startTimes(world), []);
+      assert.isTrue(Option.isNone(yield* Ref.get(world.alarm)));
+    }),
+  );
+
+  it.effect("joins the new Meeting Link the Pre-join check finds", () =>
+    Effect.gen(function* () {
+      yield* atTime("09:58");
+
+      const { world, driver } = yield* makeWorld({
+        session: calendarSession,
+        preJoin: (current) => () => planned(current, meetingAt("10:00", { link: teamsLink })),
+      });
+
+      yield* driver.receive(wake);
+      yield* fireAlarmsUntil(world, driver, "10:00");
+
+      const launches = yield* Ref.get(world.launches);
+
+      assert.deepStrictEqual(
+        launches.map((launch) => launch.meetingLink),
+        [teamsLink],
+      );
+    }),
+  );
+
+  it.effect("starts the Bot on time with the stored Meeting when the calendar cannot be read", () =>
+    Effect.gen(function* () {
+      yield* atTime("09:58");
+
+      const { world, driver } = yield* makeWorld({
+        session: calendarSession,
+        preJoin: (current) => (checked) =>
+          Effect.andThen(
+            record(current, `check:${checked}`),
+            Effect.fail(new CalendarUnavailableError({ iCalUId: checked, cause: "Graph is down" })),
+          ),
+      });
+
+      yield* driver.receive(wake);
+      yield* fireAlarmsUntil(world, driver, "10:00");
+
+      const starts = (yield* Ref.get(world.changes)).filter(
+        (change) => change.reason === "bot_started",
+      );
+
+      assert.deepStrictEqual(yield* startTimes(world), [iso(at("09:59"))]);
+      assert.deepStrictEqual(
+        starts.map((change) => Option.getOrNull(change.detail)),
+        ["calendar not checked"],
+      );
+      assert.isAbove(
+        (yield* Ref.get(world.log)).filter((entry) => entry.startsWith("check:")).length,
+        1,
+      );
+    }),
+  );
+
+  it.effect("gives up on a Pre-join check that does not answer within 20 s", () =>
+    Effect.gen(function* () {
+      yield* atTime("09:58");
+
+      const { world, driver } = yield* makeWorld({
+        session: calendarSession,
+        preJoin: () => () => Effect.never,
+      });
+
+      const receiving = yield* Effect.forkChild(driver.receive(wake));
+
+      yield* TestClock.adjust(Duration.seconds(20));
+      yield* Fiber.join(receiving);
+
+      assert.strictEqual(
+        Option.map((yield* memoryOf(world)).preJoin, (preJoin) => preJoin.outcome).pipe(
+          Option.getOrNull,
+        ),
+        "unavailable",
+      );
+    }),
+  );
+
+  it.effect(
+    "sends a Bot waiting in the lobby back to scheduled when its Meeting moves an hour",
+    () =>
+      Effect.gen(function* () {
+        yield* atTime("10:05");
+
+        const { world, driver } = yield* makeWorld({
+          session: { ...calendarSession, state: "in_lobby", attempt: 1 },
+          running: true,
+          memory: Option.some({
+            attempt: 1,
+            attemptStartedAt: Option.some(at("09:59")),
+            lastReportAt: Option.some(at("10:04:55")),
+            lastReportSeq: 4,
+            restarts: [],
+            stopRequestedAt: Option.none(),
+            transcriptionRequestedAt: Option.none(),
+            waitingSince: Option.some(at("09:59")),
+            preJoin: Option.none(),
+          }),
+        });
+
+        yield* planned(world, meetingAt("11:00"));
+        yield* driver.receive(wake);
+        yield* fireAlarmsUntil(world, driver, "10:59");
+
+        assert.deepStrictEqual(yield* Ref.get(world.log), [
+          "commit:scheduled:rescheduled",
+          "kill",
+          `check:${iCalUId}`,
+          "commit:starting:bot_started",
+          "start:2",
+        ]);
+        assert.deepStrictEqual(yield* startTimes(world), [iso(at("10:59"))]);
+      }),
+  );
+
+  it.effect("reschedules once however often the planner wakes it", () =>
+    Effect.gen(function* () {
+      yield* atTime("09:42");
+      const { world, driver } = yield* makeWorld({ session: calendarSession });
+
+      yield* planned(world, meetingAt("11:00"));
+      yield* driver.receive(wake);
+      yield* driver.receive(wake);
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), ["commit:scheduled:rescheduled"]);
+    }),
+  );
+
+  it.effect("never asks the calendar about an Ad-hoc Meeting", () =>
+    Effect.gen(function* () {
+      yield* atTime("09:00");
+      const { world, driver } = yield* makeWorld({});
+
+      yield* driver.receive(wake);
+      yield* fireAlarmsUntil(world, driver, "10:00");
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), ["commit:starting:bot_started", "start:1"]);
+    }),
+  );
+});
 
 describe("BotSessionDriver.acceptRecordingPart", () => {
   const started = (attempt: number) =>

@@ -960,9 +960,9 @@ const calendarSession = (
 const checked = (
   scheduledFor: string,
   outcome: PreJoin["outcome"],
-  askedAt = "09:58",
+  since = "09:58",
 ): Option.Option<PreJoin> =>
-  Option.some({ scheduledFor: at(scheduledFor), askedAt: at(askedAt), outcome });
+  Option.some({ scheduledFor: at(scheduledFor), since: at(since), outcome });
 
 const notStarted = memory({
   attempt: 0,
@@ -1161,9 +1161,9 @@ describe("step: a calendar Meeting before its Bot joins", () => {
     assert.strictEqual(wakesAt(result), iso(at("09:59")));
   });
 
-  it("records the check's outcome without asking again", () => {
+  it("records a failed check and asks again 15 s after it answered, not at once", () => {
     const result = run({
-      now: "09:58",
+      now: "09:58:20",
       botRunning: false,
       memory: memory({ ...notStarted, preJoin: checked("09:59", "pending") }),
       session: calendarSession("09:59", target("10:00")),
@@ -1171,8 +1171,8 @@ describe("step: a calendar Meeting before its Bot joins", () => {
     });
 
     assert.deepStrictEqual(outcome(result).commands, []);
-    assert.deepStrictEqual(result.memory.preJoin, checked("09:59", "unavailable"));
-    assert.strictEqual(wakesAt(result), iso(at("09:58:15")));
+    assert.deepStrictEqual(result.memory.preJoin, checked("09:59", "unavailable", "09:58:20"));
+    assert.strictEqual(wakesAt(result), iso(at("09:58:35")));
   });
 
   it("ignores the outcome of a check for an earlier scheduled time", () => {
