@@ -8,6 +8,7 @@ import {
   OrganizationLayer,
   SyncServicesLayer,
 } from "@meeting-assistant/api/app";
+import { crons } from "@meeting-assistant/api/crons";
 import { SyncJob, handleRecordingStopped, handleSyncJob } from "@meeting-assistant/api/queues";
 import { Auth, BetterAuthUserAccounts } from "@meeting-assistant/auth";
 import { layerWorkerLoader } from "@meeting-assistant/capability/code-mode";
@@ -20,9 +21,7 @@ import {
   WebCrypto,
   settleEach,
 } from "@meeting-assistant/cloudflare";
-import { CalendarSyncService } from "@meeting-assistant/core/calendar";
-import { MeetingsService, RecordingStopped } from "@meeting-assistant/core/meetings";
-import { ConnectionService } from "@meeting-assistant/core/organization";
+import type { RecordingStopped } from "@meeting-assistant/core/meetings";
 import { TranscriptionService } from "@meeting-assistant/core/transcripts";
 import { TranscriptRepositoryLayer } from "@meeting-assistant/database";
 import { FakeSpeechToText } from "@meeting-assistant/speech-to-text";
@@ -36,14 +35,6 @@ import { RecordingsBucket } from "./recordings.bucket.ts";
 import { SyncJobsDeadLetters, SyncJobsQueue } from "./sync-jobs.queue.ts";
 
 const CODE_SANDBOX = "CODE_SANDBOX";
-
-const WAKE_OVERDUE_CRON = "* * * * *";
-
-const NEAR_RECONCILIATION_CRON = "*/5 * * * *";
-
-const FAR_RECONCILIATION_CRON = "7 * * * *";
-
-const DIRECTORY_SYNC_CRON = "23 3 * * *";
 
 const SYNC_JOB_CONCURRENCY = 4;
 
@@ -146,41 +137,13 @@ export default class Api extends Cloudflare.Worker<Api>()(
         ),
     );
 
-    yield* Cloudflare.Workers.cron(WAKE_OVERDUE_CRON, () =>
-      MeetingsService.use((meetings) => meetings.wakeOverdue).pipe(
-        Effect.tap((woken) => Effect.logInfo("Overdue Bot Sessions woken", { woken })),
-        Effect.provide(layerServices),
-        logCronFailure(WAKE_OVERDUE_CRON),
-      ),
-    );
-
-    yield* Cloudflare.Workers.cron(NEAR_RECONCILIATION_CRON, () =>
-      Effect.gen(function* () {
-        const queued = yield* CalendarSyncService.use((sync) => sync.schedule("near"));
-        const replanned = yield* MeetingsService.use((meetings) => meetings.syncStale);
-
-        yield* Effect.logInfo("Near Reconciliation queued and stale Meetings replanned", {
-          queued,
-          replanned,
-        });
-      }).pipe(Effect.provide(layerServices), logCronFailure(NEAR_RECONCILIATION_CRON)),
-    );
-
-    yield* Cloudflare.Workers.cron(FAR_RECONCILIATION_CRON, () =>
-      CalendarSyncService.use((sync) => sync.schedule("far")).pipe(
-        Effect.tap((queued) =>
-          Effect.logInfo("Far Reconciliation and subscription upkeep queued", { queued }),
+    yield* Effect.forEach(
+      crons,
+      ({ expression, run }) =>
+        Cloudflare.Workers.cron(expression, () =>
+          run.pipe(Effect.provide(layerServices), logCronFailure(expression)),
         ),
-        Effect.provide(layerServices),
-        logCronFailure(FAR_RECONCILIATION_CRON),
-      ),
-    );
-
-    yield* Cloudflare.Workers.cron(DIRECTORY_SYNC_CRON, () =>
-      ConnectionService.use((connections) => connections.requestDirectorySync).pipe(
-        Effect.provide(layerServices),
-        logCronFailure(DIRECTORY_SYNC_CRON),
-      ),
+      { discard: true },
     );
 
     return yield* ApiHandler(layerInfrastructure).pipe(

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./app": "./src/app.layer.ts",
+    "./crons": "./src/crons/index.ts",
     "./queues": "./src/queues/index.ts"
   },
   "scripts": {
