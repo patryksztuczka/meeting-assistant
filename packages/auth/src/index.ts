@@ -1,4 +1,4 @@
-export { HttpAuthenticationLayer, RpcAuthenticationLayer } from "./authentication.layer.ts";
+export { HttpAuthenticationLayer } from "./authentication.layer.ts";
 
 export { AccessTokenUserNotFoundError } from "./access-token.errors.ts";
 

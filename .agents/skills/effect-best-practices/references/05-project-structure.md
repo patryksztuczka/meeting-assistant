@@ -13,10 +13,10 @@ packages/domain/src/                 # the contract every side imports (06, sche
   todos/
     todo.ts                          # Todo, TodoId, TodoTitle, NewTodo, TodoPatch
     todo.errors.ts                   # errors that cross the wire, with httpApiStatus
-    todos.contracts.ts               # a defineContract per operation; TodosHttpApi, TodosRpcs, TodosToolkit
+    todos.contracts.ts               # a defineContract per operation; TodosHttpApi, TodosToolkit
   identity/
     user.ts, current-user.ts         # User, UserId, the CurrentUser service tag
-    authentication.ts                # HttpApi and RPC middleware tags
+    authentication.ts                # HttpApi middleware tag
     authentication.errors.ts
 
 packages/core/src/                   # bounded contexts: services, ports, pure functions (root ADR 0007)
@@ -49,7 +49,6 @@ apps/api/src/                        # a composition root
   capabilities/                      # one implement(...) per contract, served on every transport
     todos.capabilities.ts
   http/                              # http.layer.ts, handlers of HttpApi-only groups (health.http.ts)
-  rpc/                               # rpc.layer.ts
   mcp/                               # mcp.layer.ts
 apps/cli/src/                        # another composition root
 apps/infra/                          # the Alchemy stacks (root ADR 0013)
@@ -74,7 +73,7 @@ File names are kebab-case. A plainly named file holds data or pure functions; ev
 | `x.repository.ts`                                 | the SQL behind one store. Only in `packages/database/src/`                                            |
 | `<system>-x.ts`                                   | another adapter in `packages/<system>/src/`, named after the system it talks to                       |
 | `x.layer.ts`                                      | a layer that composes others (`app.layer.ts`, `http.layer.ts`)                                        |
-| `x.contracts.ts` in `packages/domain`             | a `defineContract` per operation and their projections: `HttpApiGroup`, `RpcGroup`, `Toolkit`         |
+| `x.contracts.ts` in `packages/domain`             | a `defineContract` per operation and their projections: `HttpApiGroup`, `Toolkit`                     |
 | `x.capabilities.ts` in `apps/api`                 | one `implement(contract, handler)` per contract                                                       |
 | `x.http-api.ts` in `packages/domain`, `x.http.ts` | an `HttpApiGroup` with no contracts behind it (health, sign-in methods) and its handlers              |
 | `index.ts`                                        | a module's or context's public surface                                                                |
@@ -86,22 +85,22 @@ A port that is not storage is named after its job: `PasswordHasher`, `MailSender
 
 ### structure.imports: who may import what
 
-| Import                                                                                                                                                                   | Allowed | Rule                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------- |
-| a root file (`server.ts`, `app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`) → anything its `package.json` lists                                        | yes     |                                                                                                                           |
-| `capabilities/`, `http/`, `rpc/`, `mcp/` → `@meeting-assistant/core/<context>`, an adapter package's index, `@meeting-assistant/domain`, `@meeting-assistant/capability` | yes     |                                                                                                                           |
-| an adapter package → `@meeting-assistant/core/<context>`, `@meeting-assistant/domain`, a vendor SDK, `effect/sql`                                                        | yes     |                                                                                                                           |
-| any package → a file past a core context's `index.ts`                                                                                                                    | no      | `exports` in `packages/core/package.json`; `@meeting-assistant/effect/module-boundaries` (`indexOnly`) for relative paths |
-| a core module → its own files, another module's or context's `index.ts`, `@meeting-assistant/domain`                                                                     | yes     |                                                                                                                           |
-| a core module → a file inside another module or context                                                                                                                  | no      | `@meeting-assistant/effect/module-boundaries`                                                                             |
-| a core module → a root file (`app.layer.ts`, `server.ts`), tests included                                                                                                | no      | `@meeting-assistant/effect/module-boundaries` (`rootFiles`)                                                               |
-| a core module → `@meeting-assistant/auth`, `@meeting-assistant/mail`, `better-auth`, `alchemy`, `pg`, `fetch`, `node:http`                                               | no      | `@meeting-assistant/effect/no-domain-adapters`                                                                            |
-| a core module, tests included → `effect/sql`, `@effect/sql-pg`, `@meeting-assistant/database`, `packages/database/`; a core file named `*.repository.ts`                 | no      | `@meeting-assistant/effect/no-domain-sql`                                                                                 |
-| `apps/web` → `@meeting-assistant/core` or an adapter package                                                                                                             | no      | not in `apps/web/package.json`, so pnpm cannot resolve it                                                                 |
-| any file outside `tools/oxlint` → `node:fs`, `node:path`, `node:child_process`, `node:timers`                                                                            | no      | Effect diagnostic `nodeBuiltinImport`                                                                                     |
-| `packages/*` → an app                                                                                                                                                    | no      | review                                                                                                                    |
-| an app → another app's `src/`; share through a package                                                                                                                   | no      | review                                                                                                                    |
-| any file → a module that imports it back                                                                                                                                 | no      | `import/no-cycle`                                                                                                         |
+| Import                                                                                                                                                           | Allowed | Rule                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
+| a root file (`server.ts`, `app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`) → anything its `package.json` lists                                | yes     |                                                                                                                           |
+| `capabilities/`, `http/`, `mcp/` → `@meeting-assistant/core/<context>`, an adapter package's index, `@meeting-assistant/domain`, `@meeting-assistant/capability` | yes     |                                                                                                                           |
+| an adapter package → `@meeting-assistant/core/<context>`, `@meeting-assistant/domain`, a vendor SDK, `effect/sql`                                                | yes     |                                                                                                                           |
+| any package → a file past a core context's `index.ts`                                                                                                            | no      | `exports` in `packages/core/package.json`; `@meeting-assistant/effect/module-boundaries` (`indexOnly`) for relative paths |
+| a core module → its own files, another module's or context's `index.ts`, `@meeting-assistant/domain`                                                             | yes     |                                                                                                                           |
+| a core module → a file inside another module or context                                                                                                          | no      | `@meeting-assistant/effect/module-boundaries`                                                                             |
+| a core module → a root file (`app.layer.ts`, `server.ts`), tests included                                                                                        | no      | `@meeting-assistant/effect/module-boundaries` (`rootFiles`)                                                               |
+| a core module → `@meeting-assistant/auth`, `@meeting-assistant/mail`, `better-auth`, `alchemy`, `pg`, `fetch`, `node:http`                                       | no      | `@meeting-assistant/effect/no-domain-adapters`                                                                            |
+| a core module, tests included → `effect/sql`, `@effect/sql-pg`, `@meeting-assistant/database`, `packages/database/`; a core file named `*.repository.ts`         | no      | `@meeting-assistant/effect/no-domain-sql`                                                                                 |
+| `apps/web` → `@meeting-assistant/core` or an adapter package                                                                                                     | no      | not in `apps/web/package.json`, so pnpm cannot resolve it                                                                 |
+| any file outside `tools/oxlint` → `node:fs`, `node:path`, `node:child_process`, `node:timers`                                                                    | no      | Effect diagnostic `nodeBuiltinImport`                                                                                     |
+| `packages/*` → an app                                                                                                                                            | no      | review                                                                                                                    |
+| an app → another app's `src/`; share through a package                                                                                                           | no      | review                                                                                                                    |
+| any file → a module that imports it back                                                                                                                         | no      | `import/no-cycle`                                                                                                         |
 
 Test code in an adapter package composes its own layers as a root does. A core unit test never touches the database or an adapter; a store's contract runs on Postgres from `packages/database/src/x.repository.integration.test.ts`.
 

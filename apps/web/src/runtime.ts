@@ -5,18 +5,13 @@ import {
   McpClientDirectoryHttpLayer,
   SignInMethodsHttpClientLayer,
 } from "@meeting-assistant/client-runtime/identity";
-import { TodosHttpClientLayer, TodosRpcClientLayer } from "@meeting-assistant/client-runtime/todos";
+import { TodosHttpClientLayer } from "@meeting-assistant/client-runtime/todos";
 import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Atom } from "effect/reactivity";
 
-export type TodosTransport = "http" | "rpc";
-
-export const TODOS_TRANSPORT: TodosTransport =
-  import.meta.env.VITE_TODOS_TRANSPORT === "rpc" ? "rpc" : "http";
-
 const WebClientLayer: ClientLayer = Layer.mergeAll(
-  TODOS_TRANSPORT === "rpc" ? TodosRpcClientLayer : TodosHttpClientLayer,
+  TodosHttpClientLayer,
   SignInMethodsHttpClientLayer,
   McpClientDirectoryHttpLayer,
 ).pipe(

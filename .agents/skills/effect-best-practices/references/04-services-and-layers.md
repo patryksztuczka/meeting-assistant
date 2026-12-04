@@ -71,7 +71,7 @@ static readonly layerNoDeps = Layer.effect(this, this.make);
 static readonly layer = this.layerNoDeps.pipe(Layer.provide(TodoTitlePolicy.layer));
 
 // apps/api/src/app.layer.ts: the composition root
-export const AppLayer = Layer.mergeAll(HttpLayer, RpcLayer).pipe(
+export const AppLayer = Layer.mergeAll(HttpLayer, McpLayer).pipe(
   Layer.provide(TodosService.layer),
   Layer.provide(TodoRepository.layer),
   Layer.provide(DatabaseLayer),

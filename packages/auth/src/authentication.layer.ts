@@ -1,7 +1,4 @@
-import {
-  HttpAuthentication,
-  RpcAuthentication,
-} from "@meeting-assistant/domain/identity/authentication";
+import { HttpAuthentication } from "@meeting-assistant/domain/identity/authentication";
 import {
   AuthenticationUnavailableError,
   UnauthorizedError,
@@ -42,18 +39,6 @@ export const HttpAuthenticationLayer = Layer.effect(
         currentUserFrom(auth, request.headers).pipe(
           Effect.flatMap((user) => Effect.provideService(httpEffect, CurrentUser, user)),
         ),
-      );
-  }),
-);
-
-export const RpcAuthenticationLayer = Layer.effect(
-  RpcAuthentication,
-  Effect.gen(function* () {
-    const auth = yield* Auth;
-
-    return (rpcEffect, { headers }) =>
-      currentUserFrom(auth, headers).pipe(
-        Effect.flatMap((user) => Effect.provideService(rpcEffect, CurrentUser, user)),
       );
   }),
 );

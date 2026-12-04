@@ -18,7 +18,6 @@
   "auth_email_invalid": "Enter a valid email address.",
   "auth_password_invalid": "Use at least 8 characters.",
   "todos_title": "Todos",
-  "todos_transport": "Talking to the API over {transport}.",
   "todos_new_placeholder": "What needs doing?",
   "todos_add": "Add",
   "todos_title_invalid": "A todo needs a title of 1 to 200 characters.",

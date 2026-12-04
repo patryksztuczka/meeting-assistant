@@ -57,7 +57,7 @@ todos.update(owner, user.id, patch); // compile error: UserId is not a TodoId
 
 ### schema.decode: decode at the boundary, trust types inside
 
-Input from outside the process (HTTP bodies, RPC payloads, DB rows, `localStorage`, env) is decoded once, at the boundary, with `Schema.decodeUnknownEffect`. HttpApi and RPC decode payloads and encode answers for you from the contract. Internal code trusts types and never validates again.
+Input from outside the process (HTTP bodies, MCP tool parameters, DB rows, `localStorage`, env) is decoded once, at the boundary, with `Schema.decodeUnknownEffect`. HttpApi and the MCP toolkit decode payloads and encode answers for you from the contract. Internal code trusts types and never validates again.
 
 ```ts
 // good

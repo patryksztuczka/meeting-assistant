@@ -49,7 +49,7 @@ Open the feature file for what you changed and follow its "Drive" steps:
 
 - [features/auth.md](features/auth.md): sign up, sign in, sign out, redirects
 - [features/errors.md](features/errors.md): missing URLs, render crashes and recovery
-- [features/todos.md](features/todos.md): list, add, toggle, remove, HTTP and RPC transports
+- [features/todos.md](features/todos.md): list, add, toggle, remove
 
 Use the browser you have, in this order:
 

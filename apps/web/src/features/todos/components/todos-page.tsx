@@ -1,18 +1,11 @@
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { createTodo, todos } from "@meeting-assistant/client-runtime/todos";
 import { Button } from "@meeting-assistant/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@meeting-assistant/ui/components/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@meeting-assistant/ui/components/card";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { m } from "../../../paraglide/messages.js";
-import { TODOS_TRANSPORT } from "../../../runtime.ts";
 import { NewTodoForm } from "../forms/new-todo-form.tsx";
 import { failureMessage } from "./todo-failure.ts";
 import { TodoItem } from "./todo-item.tsx";
@@ -29,9 +22,6 @@ export const TodosPage = () => {
     <Card>
       <CardHeader>
         <CardTitle>{m.todos_title()}</CardTitle>
-        <CardDescription>
-          {m.todos_transport({ transport: TODOS_TRANSPORT === "rpc" ? "Effect RPC" : "HttpApi" })}
-        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4" aria-busy={list.waiting}>
         <NewTodoForm onCreate={async (input) => Exit.isSuccess(await create(input))} />

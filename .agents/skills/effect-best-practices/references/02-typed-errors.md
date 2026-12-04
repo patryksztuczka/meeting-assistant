@@ -1,12 +1,12 @@
 # 02 · Typed errors
 
-The E channel is how a function says what can go wrong. When every expected failure is a named, tagged value, a caller can recover from it by tag, the HTTP and RPC layers encode it, and a log line says what happened without a stack trace.
+The E channel is how a function says what can go wrong. When every expected failure is a named, tagged value, a caller can recover from it by tag, the HTTP and MCP layers encode it, and a log line says what happened without a stack trace.
 
 ## Rules
 
 ### errors.base: domain errors are `Schema.TaggedError`
 
-Every domain error extends `Schema.TaggedError`. It is yieldable, a handler catches it by tag, and it encodes over HTTP and RPC with the same schema. Nothing extends `Error` or another built-in error class, tests included (`@meeting-assistant/effect/no-error-subclass`).
+Every domain error extends `Schema.TaggedError`. It is yieldable, a handler catches it by tag, and it encodes over HTTP and MCP with the same schema. Nothing extends `Error` or another built-in error class, tests included (`@meeting-assistant/effect/no-error-subclass`).
 
 Pass `{ readonly brand: unique symbol }` as the second type argument. Two error classes with the same fields are otherwise assignable to each other, and the compiler would let one stand in for the other.
 
