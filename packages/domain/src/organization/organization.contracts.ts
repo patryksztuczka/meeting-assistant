@@ -42,7 +42,7 @@ export const GetOrgPolicy = defineContract("getOrgPolicy", {
 export const SetOrgPolicy = defineContract("setOrgPolicy", {
   title: "Change the Organization Policy",
   description:
-    'Change one or more rules of the Organization Policy; rules left out keep their value. The Notetaker name template must contain {Owner}, such as "{Owner} Notetaker". Changes apply to Meetings planned from now on, within five minutes. Returns the whole policy. Fails with NotAnAdminError when the signed-in User is not an Admin.',
+    'Change one or more rules of the Organization Policy; rules left out keep their value. The Notetaker name template must contain {Owner}, such as "{Owner} Notetaker". Changes apply to Meetings planned from now on, within five minutes. A shorter Retention period permanently deletes every Meeting, Recording and Transcript older than it at the next daily run, so confirm with the User first. Returns the whole policy. Fails with NotAnAdminError when the signed-in User is not an Admin.',
   input: OrganizationPolicyChange,
   output: OrganizationPolicy,
   failure: NotAnAdminError,
