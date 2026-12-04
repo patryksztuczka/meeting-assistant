@@ -1,11 +1,28 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { MeetingStore } from "@meeting-assistant/core/meetings";
-import type { AdHocSend } from "@meeting-assistant/core/meetings";
+import { ICalUId } from "@meeting-assistant/core/calendar";
+import { CalendarPlan, MeetingStore } from "@meeting-assistant/core/meetings";
+import type {
+  AdHocSend,
+  CalendarPlanWrite,
+  MeetingStoreApi,
+  PlanApplied,
+} from "@meeting-assistant/core/meetings";
 import { LeaveRules } from "@meeting-assistant/core/organization";
 import { UserId } from "@meeting-assistant/domain/identity/user";
 import { BotSessionId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
-import { Array as Arr, DateTime, Duration, Effect, Exit, Layer, Option } from "effect";
-import { SqlClient } from "effect/sql";
+import type { MeetingId } from "@meeting-assistant/domain/meetings/meeting";
+import {
+  Array as Arr,
+  DateTime,
+  Duration,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Order,
+  Schema,
+} from "effect";
+import { SqlClient, SqlSchema } from "effect/sql";
 
 import { MeetingRepositoryLayer } from "./meeting.repository.ts";
 import { PgTestLayer } from "./testing/pg-test.ts";
@@ -43,6 +60,86 @@ const adHoc = (overrides: Partial<AdHocSend> & Pick<AdHocSend, "link" | "sentAt"
   rules,
   ...overrides,
 });
+
+type PlannedMeeting = Extract<CalendarPlan, { readonly _tag: "CalendarMeeting" }>;
+
+let nextEventNumber = 1;
+
+const freshICalUId = () => ICalUId.make(`040000008200E00074C5B7101A82E008-${nextEventNumber++}`);
+
+const planned = (
+  link: MeetingLink,
+  overrides: Partial<Omit<PlannedMeeting, "_tag">> = {},
+): PlannedMeeting =>
+  CalendarPlan.cases.CalendarMeeting.make({
+    startsAt: at("2027-03-01T10:00:00.000Z"),
+    endsAt: at("2027-03-01T10:30:00.000Z"),
+    link,
+    platform: "teams",
+    title: Option.some("Roadmap review"),
+    occurrence: false,
+    organizer: Option.some({ name: "Alice", address: "alice@example.com" }),
+    ownerId: alice,
+    notetakerName: "Alice Notetaker",
+    chatMessage: "Recording a transcript for Alice",
+    attendees: [
+      { userId: alice, role: "organizer", response: "organizer" },
+      { userId: bob, role: "attendee", response: "accepted" },
+    ],
+    standing: "attend",
+    ...overrides,
+  });
+
+const notAMeeting = (reason: "no_copies" | "no_meeting_link" | "no_owner" | "private") =>
+  CalendarPlan.cases.NotAMeeting.make({ reason });
+
+const joinTimeOf = (plan: CalendarPlan) =>
+  CalendarPlan.guards.CalendarMeeting(plan)
+    ? DateTime.subtract(plan.startsAt, { minutes: 1 })
+    : at("2027-01-01T00:00:00.000Z");
+
+const planWrite = (
+  iCalUId: ICalUId,
+  plan: CalendarPlan,
+  overrides: Partial<CalendarPlanWrite> = {},
+): CalendarPlanWrite => ({
+  iCalUId,
+  expectedVersion: Option.none(),
+  basis: { calendarRevision: 1, organizationVersion: 1 },
+  plan,
+  newBotSession: Option.some({ scheduledFor: joinTimeOf(plan), rules }),
+  at: at("2027-02-01T08:00:00.000Z"),
+  ...overrides,
+});
+
+const applied = (store: MeetingStoreApi, write: CalendarPlanWrite) =>
+  Effect.filterOrElse(
+    store.applyCalendarPlan(write),
+    (result): result is PlanApplied => result !== "stale",
+    () => Effect.die(`plan of ${write.iCalUId} was stale`),
+  );
+
+const wokenSession = (result: PlanApplied) => Option.getOrThrow(result.wake);
+
+const plannedMeetingId = (result: PlanApplied) => Option.getOrThrow(result.meetingId);
+
+const AttendeeRow = Schema.Struct({ userId: UserId, role: Schema.String, response: Schema.String });
+
+const attendeesOf = (meetingId: MeetingId) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+
+    const rows = yield* SqlSchema.findAll({
+      Request: Schema.String,
+      Result: AttendeeRow,
+      execute: (id) => sql`
+        select "userId", "role", "response" from "meeting_attendees"
+        where "meetingId" = ${id} order by "userId"
+      `,
+    })(meetingId);
+
+    return rows.map(({ userId, role, response }) => [userId, role, response]);
+  });
 
 const seedUsers = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -665,6 +762,578 @@ describe("MeetingStore on Postgres", () => {
         assert.notInclude(overdue, notYet.botSessionId);
         assert.notInclude(overdue, done);
         assert.notInclude(overdue, cancelled.botSessionId);
+      }),
+    );
+
+    it.effect(
+      "plans a new calendar Meeting with its Attendees and a Bot Session that follows it",
+      () =>
+        Effect.gen(function* () {
+          const store = yield* MeetingStore;
+          const iCalUId = freshICalUId();
+          const link = freshLink();
+          const plan = planned(link);
+
+          const result = yield* applied(
+            store,
+            planWrite(iCalUId, plan, { basis: { calendarRevision: 3, organizationVersion: 7 } }),
+          );
+
+          const meetingId = plannedMeetingId(result);
+          const botSessionId = wokenSession(result);
+          const meeting = Option.getOrThrow(yield* store.findMeeting(alice, meetingId));
+          const state = Option.getOrThrow(yield* store.loadCalendarPlan(iCalUId));
+          const stored = Option.getOrThrow(state.meeting);
+          const session = Option.getOrThrow(yield* store.loadBotSession(botSessionId));
+          const target = Option.getOrThrow(session.target);
+
+          assert.deepStrictEqual(
+            Option.map(meeting.calendar, (calendar) => [
+              calendar.iCalUId,
+              Option.getOrNull(calendar.title),
+              calendar.standing,
+            ]),
+            Option.some([iCalUId, "Roadmap review", "attend"]),
+          );
+          assert.strictEqual(meeting.link, link);
+          assert.deepStrictEqual(
+            Option.map(meeting.endsAt, DateTime.formatIso),
+            Option.some("2027-03-01T10:30:00.000Z"),
+          );
+          assert.deepStrictEqual(
+            meeting.botSessions.map((found) => [
+              found.id,
+              found.state,
+              found.history.map((entry) => entry.reason),
+            ]),
+            [[botSessionId, "scheduled", ["calendar_scheduled"]]],
+          );
+          assert.strictEqual(state.version, 1);
+          assert.deepStrictEqual(state.basis, { calendarRevision: 3, organizationVersion: 7 });
+          assert.strictEqual(stored.meetingId, meetingId);
+          assert.strictEqual(stored.ownerId, alice);
+          assert.strictEqual(DateTime.formatIso(stored.startsAt), "2027-03-01T10:00:00.000Z");
+          assert.strictEqual(DateTime.formatIso(stored.endsAt), "2027-03-01T10:30:00.000Z");
+          assert.strictEqual(stored.link, link);
+          assert.strictEqual(stored.standing, "attend");
+          assert.strictEqual(stored.notetakerName, "Alice Notetaker");
+          assert.strictEqual(stored.chatMessage, "Recording a transcript for Alice");
+          assert.deepStrictEqual(
+            Option.map(
+              stored.latestBotSession,
+              ({ id, state: current, reason, recordingStartedAt }) => [
+                id,
+                current,
+                reason,
+                Option.isNone(recordingStartedAt),
+              ],
+            ),
+            Option.some([botSessionId, "scheduled", "calendar_scheduled", true]),
+          );
+          assert.strictEqual(DateTime.formatIso(session.scheduledFor), "2027-03-01T09:59:00.000Z");
+          assert.strictEqual(session.notetakerName, "Alice Notetaker");
+          assert.strictEqual(target.iCalUId, iCalUId);
+          assert.strictEqual(DateTime.formatIso(target.startsAt), "2027-03-01T10:00:00.000Z");
+          assert.strictEqual(target.link, link);
+          assert.strictEqual(target.notetakerName, "Alice Notetaker");
+          assert.strictEqual(target.chatMessage, "Recording a transcript for Alice");
+          assert.strictEqual(target.standing, "attend");
+          assert.deepStrictEqual(yield* attendeesOf(meetingId), [
+            [alice, "organizer", "organizer"],
+            [bob, "attendee", "accepted"],
+          ]);
+        }),
+    );
+
+    it.effect("records a plan that makes no Meeting", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const iCalUId = freshICalUId();
+
+        const result = yield* applied(
+          store,
+          planWrite(iCalUId, notAMeeting("no_meeting_link"), { newBotSession: Option.none() }),
+        );
+
+        const state = Option.getOrThrow(yield* store.loadCalendarPlan(iCalUId));
+
+        assert.isTrue(Option.isNone(result.meetingId));
+        assert.isTrue(Option.isNone(result.wake));
+        assert.strictEqual(state.version, 1);
+        assert.isTrue(Option.isNone(state.meeting));
+        assert.isTrue(Option.isNone(yield* store.loadCalendarPlan(freshICalUId())));
+      }),
+    );
+
+    it.effect("lets one of two concurrent first plans of an iCalUId win", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const iCalUId = freshICalUId();
+        const link = freshLink();
+
+        const results = yield* Effect.all(
+          [
+            store.applyCalendarPlan(planWrite(iCalUId, planned(link))),
+            store.applyCalendarPlan(
+              planWrite(iCalUId, planned(link, { startsAt: at("2027-03-01T11:00:00.000Z") })),
+            ),
+          ],
+          { concurrency: "unbounded" },
+        );
+
+        const winner = Option.getOrThrow(Arr.findFirst(results, (result) => result !== "stale"));
+
+        const state = Option.getOrThrow(yield* store.loadCalendarPlan(iCalUId));
+
+        const meeting = Option.getOrThrow(
+          yield* store.findMeeting(alice, plannedMeetingId(winner)),
+        );
+
+        assert.strictEqual(results.filter((result) => result === "stale").length, 1);
+        assert.strictEqual(state.version, 1);
+        assert.strictEqual(meeting.botSessions.length, 1);
+      }),
+    );
+
+    it.effect("writes nothing for a plan made against a version that moved", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const iCalUId = freshICalUId();
+        const link = freshLink();
+
+        const first = yield* applied(store, planWrite(iCalUId, planned(link)));
+
+        yield* applied(
+          store,
+          planWrite(iCalUId, planned(link, { startsAt: at("2027-03-01T11:00:00.000Z") }), {
+            expectedVersion: Option.some(1),
+            newBotSession: Option.none(),
+          }),
+        );
+
+        const late = yield* store.applyCalendarPlan(
+          planWrite(iCalUId, planned(link, { startsAt: at("2027-03-01T12:00:00.000Z") }), {
+            expectedVersion: Option.some(1),
+            newBotSession: Option.none(),
+          }),
+        );
+
+        const unplanned = yield* store.applyCalendarPlan(
+          planWrite(freshICalUId(), planned(freshLink()), { expectedVersion: Option.some(1) }),
+        );
+
+        const state = Option.getOrThrow(yield* store.loadCalendarPlan(iCalUId));
+        const stored = Option.getOrThrow(state.meeting);
+
+        assert.strictEqual(late, "stale");
+        assert.strictEqual(unplanned, "stale");
+        assert.strictEqual(state.version, 2);
+        assert.strictEqual(stored.meetingId, plannedMeetingId(first));
+        assert.strictEqual(DateTime.formatIso(stored.startsAt), "2027-03-01T11:00:00.000Z");
+      }),
+    );
+
+    it.effect("moves a planned Meeting and wakes its active Bot Session", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const iCalUId = freshICalUId();
+        const link = freshLink();
+
+        const first = yield* applied(store, planWrite(iCalUId, planned(link)));
+
+        const moved = yield* applied(
+          store,
+          planWrite(
+            iCalUId,
+            planned(link, {
+              startsAt: at("2027-03-01T11:00:00.000Z"),
+              endsAt: at("2027-03-01T11:30:00.000Z"),
+            }),
+            { expectedVersion: Option.some(1), newBotSession: Option.none() },
+          ),
+        );
+
+        const session = Option.getOrThrow(yield* store.loadBotSession(wokenSession(first)));
+        const meeting = Option.getOrThrow(yield* store.findMeeting(alice, plannedMeetingId(first)));
+
+        assert.deepStrictEqual(moved.meetingId, first.meetingId);
+        assert.deepStrictEqual(moved.wake, first.wake);
+        assert.deepStrictEqual(
+          Option.map(session.target, (target) => DateTime.formatIso(target.startsAt)),
+          Option.some("2027-03-01T11:00:00.000Z"),
+        );
+        assert.strictEqual(DateTime.formatIso(session.scheduledFor), "2027-03-01T09:59:00.000Z");
+        assert.deepStrictEqual(
+          Option.map(session.meetingEndsAt, DateTime.formatIso),
+          Option.some("2027-03-01T11:30:00.000Z"),
+        );
+        assert.strictEqual(DateTime.formatIso(meeting.startsAt), "2027-03-01T11:00:00.000Z");
+        assert.strictEqual(meeting.botSessions.length, 1);
+      }),
+    );
+
+    it.effect("wakes the active Bot Session when its link, name, message or standing changed", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const link = freshLink();
+
+        const changes: ReadonlyArray<Partial<Omit<PlannedMeeting, "_tag">>> = [
+          { link: freshLink() },
+          { notetakerName: "Bob Notetaker" },
+          { chatMessage: "Recording a transcript for Bob" },
+          { standing: "skipped" },
+        ];
+
+        const woken = yield* Effect.forEach(changes, (change) =>
+          Effect.gen(function* () {
+            const iCalUId = freshICalUId();
+            const first = yield* applied(store, planWrite(iCalUId, planned(link)));
+
+            const changed = yield* applied(
+              store,
+              planWrite(iCalUId, planned(link, change), {
+                expectedVersion: Option.some(1),
+                newBotSession: Option.none(),
+              }),
+            );
+
+            return Option.getOrNull(changed.wake) === Option.getOrNull(first.wake);
+          }),
+        );
+
+        assert.deepStrictEqual(woken, [true, true, true, true]);
+      }),
+    );
+
+    it.effect("wakes nothing when only what the Bot Session does not read changed", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const iCalUId = freshICalUId();
+        const link = freshLink();
+
+        const first = yield* applied(store, planWrite(iCalUId, planned(link)));
+
+        const retitled = yield* applied(
+          store,
+          planWrite(
+            iCalUId,
+            planned(link, {
+              title: Option.none(),
+              endsAt: at("2027-03-01T10:45:00.000Z"),
+              attendees: [
+                { userId: alice, role: "organizer", response: "organizer" },
+                { userId: carol, role: "attendee", response: "tentative" },
+              ],
+            }),
+            {
+              expectedVersion: Option.some(1),
+              basis: { calendarRevision: 2, organizationVersion: 1 },
+              newBotSession: Option.none(),
+            },
+          ),
+        );
+
+        const meeting = Option.getOrThrow(yield* store.findMeeting(alice, plannedMeetingId(first)));
+        const state = Option.getOrThrow(yield* store.loadCalendarPlan(iCalUId));
+
+        assert.isTrue(Option.isNone(retitled.wake));
+        assert.deepStrictEqual(
+          Option.map(meeting.calendar, (calendar) => Option.getOrNull(calendar.title)),
+          Option.some(null),
+        );
+        assert.deepStrictEqual(state.basis, { calendarRevision: 2, organizationVersion: 1 });
+        assert.deepStrictEqual(yield* attendeesOf(plannedMeetingId(first)), [
+          [alice, "organizer", "organizer"],
+          [carol, "attendee", "tentative"],
+        ]);
+      }),
+    );
+
+    it.effect("keeps one active Bot Session when a plan asks for another", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const iCalUId = freshICalUId();
+        const link = freshLink();
+
+        const first = yield* applied(store, planWrite(iCalUId, planned(link)));
+
+        const again = yield* applied(
+          store,
+          planWrite(iCalUId, planned(link), { expectedVersion: Option.some(1) }),
+        );
+
+        const meeting = Option.getOrThrow(yield* store.findMeeting(alice, plannedMeetingId(first)));
+
+        assert.isTrue(Option.isNone(again.wake));
+        assert.strictEqual(meeting.botSessions.length, 1);
+      }),
+    );
+
+    it.effect("keeps a Meeting that stopped being one, with the standing that says why", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const iCalUId = freshICalUId();
+        const link = freshLink();
+
+        const first = yield* applied(store, planWrite(iCalUId, planned(link)));
+
+        const gone = yield* applied(
+          store,
+          planWrite(iCalUId, notAMeeting("no_copies"), {
+            expectedVersion: Option.some(1),
+            newBotSession: Option.none(),
+          }),
+        );
+
+        const cancelled = Option.getOrThrow(yield* store.loadBotSession(wokenSession(first)));
+
+        const linkRemoved = yield* applied(
+          store,
+          planWrite(iCalUId, notAMeeting("no_meeting_link"), {
+            expectedVersion: Option.some(2),
+            newBotSession: Option.none(),
+          }),
+        );
+
+        const meeting = Option.getOrThrow(yield* store.findMeeting(alice, plannedMeetingId(first)));
+        const state = Option.getOrThrow(yield* store.loadCalendarPlan(iCalUId));
+
+        assert.deepStrictEqual(gone, { meetingId: first.meetingId, wake: first.wake });
+        assert.deepStrictEqual(
+          Option.map(cancelled.target, (target) => target.standing),
+          Option.some("cancelled"),
+        );
+        assert.deepStrictEqual(linkRemoved, { meetingId: first.meetingId, wake: first.wake });
+        assert.deepStrictEqual(
+          Option.map(meeting.calendar, (calendar) => calendar.standing),
+          Option.some("no_longer_a_meeting"),
+        );
+        assert.strictEqual(meeting.link, link);
+        assert.deepStrictEqual(
+          Option.map(state.meeting, (stored) => stored.standing),
+          Option.some("no_longer_a_meeting"),
+        );
+      }),
+    );
+
+    it.effect("schedules a new Bot Session once the last one ended", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const iCalUId = freshICalUId();
+        const link = freshLink();
+
+        const first = yield* applied(store, planWrite(iCalUId, planned(link)));
+
+        yield* store.commitChange(wokenSession(first), 0, {
+          state: "cancelled",
+          reason: "skipped",
+          detail: Option.none(),
+        });
+
+        const ended = Option.getOrThrow(yield* store.loadCalendarPlan(iCalUId));
+
+        const replanned = yield* applied(
+          store,
+          planWrite(iCalUId, planned(link), { expectedVersion: Option.some(1) }),
+        );
+
+        const meeting = Option.getOrThrow(yield* store.findMeeting(alice, plannedMeetingId(first)));
+        const latest = Option.getOrThrow(yield* store.loadCalendarPlan(iCalUId));
+
+        assert.deepStrictEqual(
+          Option.flatMap(ended.meeting, (stored) =>
+            Option.map(stored.latestBotSession, ({ id, state, reason }) => [id, state, reason]),
+          ),
+          Option.some([wokenSession(first), "cancelled", "skipped"]),
+        );
+        assert.notStrictEqual(wokenSession(replanned), wokenSession(first));
+        assert.deepStrictEqual(
+          meeting.botSessions.map((session) => [session.id, session.state]),
+          [
+            [wokenSession(first), "cancelled"],
+            [wokenSession(replanned), "scheduled"],
+          ],
+        );
+        assert.deepStrictEqual(
+          Option.flatMap(latest.meeting, (stored) =>
+            Option.map(stored.latestBotSession, ({ id }) => id),
+          ),
+          replanned.wake,
+        );
+      }),
+    );
+
+    it.effect("never gives a Bot Session sent by link a calendar target", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const iCalUId = freshICalUId();
+        const link = freshLink();
+
+        const plan = yield* applied(
+          store,
+          planWrite(
+            iCalUId,
+            planned(link, {
+              startsAt: at("2027-04-01T10:00:00.000Z"),
+              endsAt: at("2027-04-01T11:00:00.000Z"),
+              standing: "bot_policy",
+            }),
+            { newBotSession: Option.none() },
+          ),
+        );
+
+        const sent = yield* store.sendAdHoc(
+          adHoc({ link, sentAt: at("2027-04-01T09:50:00.000Z") }),
+        );
+
+        const session = Option.getOrThrow(yield* store.loadBotSession(sent.botSessionId));
+
+        assert.isTrue(Option.isNone(plan.wake));
+        assert.strictEqual(sent.meetingId, plannedMeetingId(plan));
+        assert.isTrue(sent.created);
+        assert.isTrue(Option.isNone(session.target));
+      }),
+    );
+
+    it.effect("commits the start, link and names a calendar change carries", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const link = freshLink();
+        const result = yield* applied(store, planWrite(freshICalUId(), planned(freshLink())));
+
+        const committed = yield* store.commitChange(wokenSession(result), 0, {
+          state: "scheduled",
+          reason: "calendar_updated",
+          detail: Option.none(),
+          scheduledFor: at("2027-03-01T10:59:00.000Z"),
+          link,
+          notetakerName: "Bob Notetaker",
+          chatMessage: "Recording a transcript for Bob",
+        });
+
+        const session = Option.getOrThrow(yield* store.loadBotSession(wokenSession(result)));
+
+        assert.strictEqual(committed, "committed");
+        assert.strictEqual(DateTime.formatIso(session.scheduledFor), "2027-03-01T10:59:00.000Z");
+        assert.strictEqual(session.link, link);
+        assert.strictEqual(session.notetakerName, "Bob Notetaker");
+        assert.strictEqual(session.chatMessage, "Recording a transcript for Bob");
+        assert.strictEqual(session.version, 1);
+      }),
+    );
+
+    it.effect("lists the plans of Meetings starting in a window, up to but not at its end", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+
+        const planAt = (iso: string) =>
+          Effect.gen(function* () {
+            const iCalUId = freshICalUId();
+            yield* applied(
+              store,
+              planWrite(
+                iCalUId,
+                planned(freshLink(), {
+                  startsAt: at(iso),
+                  endsAt: DateTime.add(at(iso), { minutes: 30 }),
+                }),
+                { basis: { calendarRevision: 4, organizationVersion: 2 } },
+              ),
+            );
+
+            return iCalUId;
+          });
+
+        yield* planAt("2031-05-31T23:59:59.999Z");
+        const atStart = yield* planAt("2031-06-01T00:00:00.000Z");
+        const inside = yield* planAt("2031-06-10T12:00:00.000Z");
+        yield* planAt("2031-06-15T00:00:00.000Z");
+
+        const bases = yield* store.planBases({
+          from: at("2031-06-01T00:00:00.000Z"),
+          to: at("2031-06-15T00:00:00.000Z"),
+        });
+
+        assert.deepStrictEqual(bases, [
+          { iCalUId: atStart, calendarRevision: 4, organizationVersion: 2 },
+          { iCalUId: inside, calendarRevision: 4, organizationVersion: 2 },
+        ]);
+      }),
+    );
+
+    it.effect("lists the calendar Meetings a Member owns that are not over by the window", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+
+        const planFor = (ownerId: UserId, startsAt: string, endsAt: string) =>
+          Effect.gen(function* () {
+            const iCalUId = freshICalUId();
+            yield* applied(
+              store,
+              planWrite(
+                iCalUId,
+                planned(freshLink(), { ownerId, startsAt: at(startsAt), endsAt: at(endsAt) }),
+                { newBotSession: Option.none() },
+              ),
+            );
+
+            return iCalUId;
+          });
+
+        yield* planFor(carol, "2028-01-01T08:00:00.000Z", "2028-01-01T09:00:00.000Z");
+
+        const running = yield* planFor(
+          carol,
+          "2028-01-01T08:30:00.000Z",
+          "2028-01-01T09:30:00.000Z",
+        );
+
+        const later = yield* planFor(carol, "2028-01-05T10:00:00.000Z", "2028-01-05T11:00:00.000Z");
+
+        yield* planFor(carol, "2028-01-15T09:00:00.000Z", "2028-01-15T10:00:00.000Z");
+        yield* planFor(bob, "2028-01-02T10:00:00.000Z", "2028-01-02T11:00:00.000Z");
+        yield* store.sendAdHoc(
+          adHoc({ ownerId: carol, link: freshLink(), sentAt: at("2028-01-03T10:00:00.000Z") }),
+        );
+
+        const owned = yield* store.upcomingCalendarMeetingsOf(carol, {
+          from: at("2028-01-01T09:00:00.000Z"),
+          to: at("2028-01-15T09:00:00.000Z"),
+        });
+
+        assert.deepStrictEqual(owned, [running, later]);
+      }),
+    );
+
+    it.effect("records each Skip once and reads them by iCalUId", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const first = freshICalUId();
+        const second = freshICalUId();
+        const skippedAt = at("2027-02-01T09:00:00.000Z");
+
+        const firstMeeting = plannedMeetingId(
+          yield* applied(store, planWrite(first, planned(freshLink()))),
+        );
+
+        const secondMeeting = plannedMeetingId(
+          yield* applied(store, planWrite(second, planned(freshLink()))),
+        );
+
+        yield* store.skip(firstMeeting, alice, skippedAt);
+        yield* store.skip(firstMeeting, alice, skippedAt);
+        yield* store.skip(firstMeeting, bob, skippedAt);
+        yield* store.skip(secondMeeting, carol, skippedAt);
+
+        const skips = yield* store.skipsOf([first, second, freshICalUId()]);
+        const none = yield* store.skipsOf([]);
+
+        assert.deepStrictEqual(
+          [first, second].map((iCalUId) => Arr.sort([...(skips.get(iCalUId) ?? [])], Order.String)),
+          [[alice, bob], [carol]],
+        );
+        assert.strictEqual(skips.size, 2);
+        assert.strictEqual(none.size, 0);
       }),
     );
   });

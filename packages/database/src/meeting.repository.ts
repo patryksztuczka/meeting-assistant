@@ -1,7 +1,15 @@
-import { BotSessionRules, MeetingStore } from "@meeting-assistant/core/meetings";
+import { ICalUId } from "@meeting-assistant/core/calendar";
+import {
+  BotSessionRules,
+  CalendarPlan,
+  MeetingStanding,
+  MeetingStore,
+  standingOf,
+} from "@meeting-assistant/core/meetings";
 import type {
   AdHocSend,
   BotSessionWithHistory,
+  CalendarPlanWrite,
   HistoryEntryRecord,
   MeetingRecord,
   SessionChange,
@@ -29,9 +37,21 @@ const MeetingRow = Schema.Struct({
   startsAt: Schema.DateTimeUtcFromDate,
   endsAt: OptionalTime,
   createdAt: Schema.DateTimeUtcFromDate,
+  iCalUId: Schema.OptionFromNullOr(ICalUId),
+  title: Schema.OptionFromNullOr(Schema.String),
+  standing: Schema.OptionFromNullOr(MeetingStanding),
 });
 
 type MeetingRow = typeof MeetingRow.Type;
+
+const CalendarTargetJson = Schema.Struct({
+  iCalUId: ICalUId,
+  startsAt: Schema.DateTimeUtcFromString,
+  link: MeetingLink,
+  notetakerName: Schema.String,
+  chatMessage: Schema.String,
+  standing: MeetingStanding,
+});
 
 const BotSessionRow = Schema.Struct({
   id: BotSessionId,
@@ -44,6 +64,7 @@ const BotSessionRow = Schema.Struct({
   chatMessage: Schema.String,
   rules: BotSessionRules,
   meetingEndsAt: OptionalTime,
+  target: Schema.OptionFromNullOr(CalendarTargetJson),
   scheduledFor: Schema.DateTimeUtcFromDate,
   recordingStartedAt: OptionalTime,
   recordingEndedAt: OptionalTime,
@@ -94,19 +115,128 @@ const OwnedRange = Schema.Struct({
   to: Schema.DateTimeUtcFromDate,
 });
 
+const Window = Schema.Struct({
+  from: Schema.DateTimeUtcFromDate,
+  to: Schema.DateTimeUtcFromDate,
+});
+
 const UpdateBotSession = Schema.Struct({
   id: BotSessionId,
   expectedVersion: Schema.Int,
   change: Schema.Struct({
     state: BotSessionState,
     attempt: Schema.optionalKey(Schema.Int),
+    scheduledFor: Schema.optionalKey(Schema.DateTimeUtcFromDate),
+    link: Schema.optionalKey(MeetingLink),
+    notetakerName: Schema.optionalKey(Schema.String),
+    chatMessage: Schema.optionalKey(Schema.String),
     recordingStartedAt: Schema.optionalKey(Schema.DateTimeUtcFromDate),
     recordingEndedAt: Schema.optionalKey(Schema.DateTimeUtcFromDate),
     endedAt: Schema.optionalKey(Schema.DateTimeUtcFromDate),
   }),
 });
 
-const notBuilt = (method: string) => Effect.die(`MeetingRepository.${method} is not built yet`);
+const LatestBotSessionJson = Schema.Struct({
+  id: BotSessionId,
+  state: BotSessionState,
+  reason: HistoryReason,
+  recordingStartedAt: Schema.OptionFromNullOr(Schema.DateTimeUtcFromString),
+});
+
+const StoredCalendarMeetingJson = Schema.Struct({
+  meetingId: MeetingId,
+  ownerId: UserId,
+  startsAt: Schema.DateTimeUtcFromString,
+  endsAt: Schema.DateTimeUtcFromString,
+  link: MeetingLink,
+  standing: MeetingStanding,
+  notetakerName: Schema.String,
+  chatMessage: Schema.String,
+  latestBotSession: Schema.OptionFromNullOr(LatestBotSessionJson),
+});
+
+const CalendarPlanRow = Schema.Struct({
+  version: Schema.Int,
+  calendarRevision: Schema.Int,
+  organizationVersion: Schema.Int,
+  meeting: Schema.OptionFromNullOr(StoredCalendarMeetingJson),
+});
+
+const PlanBaseRow = Schema.Struct({
+  iCalUId: ICalUId,
+  calendarRevision: Schema.Int,
+  organizationVersion: Schema.Int,
+});
+
+const InsertPlan = Schema.Struct({
+  iCalUId: ICalUId,
+  version: Schema.Int,
+  calendarRevision: Schema.Int,
+  organizationVersion: Schema.Int,
+  plannedAt: Schema.DateTimeUtcFromDate,
+});
+
+const UpdatePlan = Schema.Struct({
+  iCalUId: ICalUId,
+  expectedVersion: Schema.Int,
+  calendarRevision: Schema.Int,
+  organizationVersion: Schema.Int,
+  plannedAt: Schema.DateTimeUtcFromDate,
+});
+
+const PlannedMeeting = Schema.Struct({
+  iCalUId: ICalUId,
+  meetingId: Schema.OptionFromNullOr(MeetingId),
+  startsAt: OptionalTime,
+});
+
+const CalendarMeetingFieldsRow = Schema.Struct({
+  id: MeetingId,
+  startsAt: Schema.DateTimeUtcFromDate,
+  link: MeetingLink,
+  notetakerName: Schema.String,
+  chatMessage: Schema.String,
+  standing: MeetingStanding,
+});
+
+type CalendarMeetingFields = typeof CalendarMeetingFieldsRow.Type;
+
+const UpsertCalendarMeeting = Schema.Struct({
+  source: Schema.Literal("calendar"),
+  iCalUId: ICalUId,
+  ownerId: UserId,
+  link: MeetingLink,
+  platform: Platform,
+  startsAt: Schema.DateTimeUtcFromDate,
+  endsAt: Schema.DateTimeUtcFromDate,
+  createdAt: Schema.DateTimeUtcFromDate,
+  title: Schema.OptionFromNullOr(Schema.String),
+  occurrence: Schema.Boolean,
+  organizerName: Schema.OptionFromNullOr(Schema.String),
+  organizerEmail: Schema.OptionFromNullOr(Schema.String),
+  standing: MeetingStanding,
+  notetakerName: Schema.String,
+  chatMessage: Schema.String,
+});
+
+const MeetingStandingChange = Schema.Struct({ id: MeetingId, standing: MeetingStanding });
+
+const InsertAttendee = Schema.Struct({
+  meetingId: MeetingId,
+  userId: UserId,
+  role: Schema.Literals(["organizer", "attendee"]),
+  response: Schema.String,
+});
+
+const InsertSkip = Schema.Struct({
+  meetingId: MeetingId,
+  userId: UserId,
+  createdAt: Schema.DateTimeUtcFromDate,
+});
+
+const SkipRow = Schema.Struct({ iCalUId: ICalUId, userId: UserId });
+
+const ICalUIdRow = Schema.Struct({ iCalUId: ICalUId });
 
 const IdRow = <S extends Schema.Top>(id: S) => Schema.Struct({ id });
 
@@ -118,6 +248,26 @@ const toHistoryEntry = (row: typeof HistoryEntryRow.Type): HistoryEntryRecord =>
   detail: row.detail,
 });
 
+const toMeetingRecord = (
+  { iCalUId, title, standing, ...meeting }: MeetingRow,
+  botSessions: ReadonlyArray<BotSessionWithHistory>,
+): MeetingRecord => ({
+  ...meeting,
+  calendar: Option.zipWith(iCalUId, standing, (id, current) => ({
+    iCalUId: id,
+    title,
+    standing: current,
+  })),
+  botSessions,
+});
+
+const readsDifferently = (before: CalendarMeetingFields, after: CalendarMeetingFields) =>
+  !DateTime.Equivalence(before.startsAt, after.startsAt) ||
+  before.link !== after.link ||
+  before.notetakerName !== after.notetakerName ||
+  before.chatMessage !== after.chatMessage ||
+  before.standing !== after.standing;
+
 export const MeetingRepositoryLayer = Layer.effect(
   MeetingStore,
   Effect.gen(function* () {
@@ -127,12 +277,32 @@ export const MeetingRepositoryLayer = Layer.effect(
       select "bot_sessions"."id", "bot_sessions"."meetingId", "bot_sessions"."state",
              "bot_sessions"."version", "bot_sessions"."attempt", "bot_sessions"."link", "bot_sessions"."notetakerName",
              "bot_sessions"."chatMessage", "bot_sessions"."rules",
-             "meetings"."endsAt" as "meetingEndsAt", "bot_sessions"."scheduledFor",
+             "meetings"."endsAt" as "meetingEndsAt",
+             case when "firstEntry"."reason" = 'calendar_scheduled' then json_build_object(
+               'iCalUId', "meetings"."iCalUId",
+               'startsAt', "meetings"."startsAt",
+               'link', "meetings"."link",
+               'notetakerName', "meetings"."notetakerName",
+               'chatMessage', "meetings"."chatMessage",
+               'standing', "meetings"."standing"
+             ) end as "target",
+             "bot_sessions"."scheduledFor",
              "bot_sessions"."recordingStartedAt", "bot_sessions"."recordingEndedAt",
              "bot_sessions"."endedAt", "bot_sessions"."createdAt"
-      from "bot_sessions" join "meetings" on "meetings"."id" = "bot_sessions"."meetingId"
+      from "bot_sessions"
+      join "meetings" on "meetings"."id" = "bot_sessions"."meetingId"
+      left join "bot_session_history_entries" as "firstEntry"
+        on "firstEntry"."botSessionId" = "bot_sessions"."id" and "firstEntry"."version" = 0
       where ${condition}
       order by "bot_sessions"."createdAt", "bot_sessions"."id"
+    `;
+
+    const selectMeetings = (condition: Statement.Fragment) => sql`
+      select "id", "ownerId", "link", "platform", "startsAt", "endsAt", "createdAt",
+             "iCalUId", "title", "standing"
+      from "meetings"
+      where ${condition}
+      order by "startsAt", "id"
     `;
 
     const findReusableMeeting = SqlSchema.findOneOption({
@@ -177,6 +347,17 @@ export const MeetingRepositoryLayer = Layer.effect(
       execute: (record) => sql`insert into "bot_sessions" ${sql.insert(record)} returning "id"`,
     });
 
+    const insertBotSessionUnlessActive = SqlSchema.findOneOption({
+      Request: InsertBotSession,
+      Result: IdRow(BotSessionId),
+      execute: (record) => sql`
+        insert into "bot_sessions" ${sql.insert(record)}
+        on conflict ("meetingId") where "state" in ('scheduled', 'starting', 'in_lobby', 'recording', 'processing')
+        do nothing
+        returning "id"
+      `,
+    });
+
     const insertHistoryEntry = SqlSchema.findOne({
       Request: HistoryEntryRow,
       Result: Schema.Struct({ version: Schema.Int }),
@@ -188,22 +369,16 @@ export const MeetingRepositoryLayer = Layer.effect(
     const findOwnedMeeting = SqlSchema.findAll({
       Request: OwnedMeeting,
       Result: MeetingRow,
-      execute: ({ ownerId, id }) => sql`
-        select "id", "ownerId", "link", "platform", "startsAt", "endsAt", "createdAt"
-        from "meetings"
-        where "id" = ${id} and "ownerId" = ${ownerId}
-      `,
+      execute: ({ ownerId, id }) => selectMeetings(sql`"id" = ${id} and "ownerId" = ${ownerId}`),
     });
 
     const findMeetingsInRange = SqlSchema.findAll({
       Request: OwnedRange,
       Result: MeetingRow,
-      execute: ({ ownerId, from, to }) => sql`
-        select "id", "ownerId", "link", "platform", "startsAt", "endsAt", "createdAt"
-        from "meetings"
-        where "ownerId" = ${ownerId} and "startsAt" >= ${from} and "startsAt" < ${to}
-        order by "startsAt", "id"
-      `,
+      execute: ({ ownerId, from, to }) =>
+        selectMeetings(
+          sql`"ownerId" = ${ownerId} and "startsAt" >= ${from} and "startsAt" < ${to}`,
+        ),
     });
 
     const findBotSessionsOfMeetings = SqlSchema.findAll({
@@ -250,6 +425,171 @@ export const MeetingRepositoryLayer = Layer.effect(
       `,
     });
 
+    const findCalendarPlan = SqlSchema.findOneOption({
+      Request: ICalUId,
+      Result: CalendarPlanRow,
+      execute: (iCalUId) => sql`
+        select "calendar_plans"."version", "calendar_plans"."calendarRevision",
+               "calendar_plans"."organizationVersion",
+               case when "meetings"."id" is not null then json_build_object(
+                 'meetingId', "meetings"."id",
+                 'ownerId', "meetings"."ownerId",
+                 'startsAt', "meetings"."startsAt",
+                 'endsAt', "meetings"."endsAt",
+                 'link', "meetings"."link",
+                 'standing', "meetings"."standing",
+                 'notetakerName', "meetings"."notetakerName",
+                 'chatMessage', "meetings"."chatMessage",
+                 'latestBotSession', "latest"."botSession"
+               ) end as "meeting"
+        from "calendar_plans"
+        left join "meetings" on "meetings"."iCalUId" = "calendar_plans"."iCalUId"
+        left join lateral (
+          select json_build_object(
+                   'id', "bot_sessions"."id",
+                   'state', "bot_sessions"."state",
+                   'recordingStartedAt', "bot_sessions"."recordingStartedAt",
+                   'reason', (
+                     select "reason" from "bot_session_history_entries"
+                     where "botSessionId" = "bot_sessions"."id"
+                     order by "version" desc
+                     limit 1
+                   )
+                 ) as "botSession"
+          from "bot_sessions"
+          where "bot_sessions"."meetingId" = "meetings"."id"
+          order by "bot_sessions"."createdAt" desc, "bot_sessions"."id" desc
+          limit 1
+        ) as "latest" on true
+        where "calendar_plans"."iCalUId" = ${iCalUId}
+      `,
+    });
+
+    const insertFirstPlan = SqlSchema.findOneOption({
+      Request: InsertPlan,
+      Result: Schema.Struct({ version: Schema.Int }),
+      execute: (row) => sql`
+        insert into "calendar_plans" ${sql.insert(row)}
+        on conflict ("iCalUId") do nothing
+        returning "version"
+      `,
+    });
+
+    const updatePlan = SqlSchema.findOneOption({
+      Request: UpdatePlan,
+      Result: Schema.Struct({ version: Schema.Int }),
+      execute: ({ iCalUId, expectedVersion, calendarRevision, organizationVersion, plannedAt }) =>
+        sql`
+          update "calendar_plans" set
+            "version" = "version" + 1,
+            "calendarRevision" = ${calendarRevision},
+            "organizationVersion" = ${organizationVersion},
+            "plannedAt" = ${plannedAt}
+          where "iCalUId" = ${iCalUId} and "version" = ${expectedVersion}
+          returning "version"
+        `,
+    });
+
+    const recordPlannedMeeting = SqlSchema.void({
+      Request: PlannedMeeting,
+      execute: ({ iCalUId, meetingId, startsAt }) => sql`
+        update "calendar_plans" set "meetingId" = ${meetingId}, "startsAt" = ${startsAt}
+        where "iCalUId" = ${iCalUId}
+      `,
+    });
+
+    const findCalendarMeeting = SqlSchema.findOneOption({
+      Request: ICalUId,
+      Result: CalendarMeetingFieldsRow,
+      execute: (iCalUId) => sql`
+        select "id", "startsAt", "link", "notetakerName", "chatMessage", "standing"
+        from "meetings"
+        where "iCalUId" = ${iCalUId}
+      `,
+    });
+
+    const upsertCalendarMeeting = SqlSchema.findOne({
+      Request: UpsertCalendarMeeting,
+      Result: CalendarMeetingFieldsRow,
+      execute: (row) => sql`
+        insert into "meetings" ${sql.insert(row)}
+        on conflict ("iCalUId") do update set
+          "ownerId" = excluded."ownerId",
+          "link" = excluded."link",
+          "platform" = excluded."platform",
+          "startsAt" = excluded."startsAt",
+          "endsAt" = excluded."endsAt",
+          "title" = excluded."title",
+          "occurrence" = excluded."occurrence",
+          "organizerName" = excluded."organizerName",
+          "organizerEmail" = excluded."organizerEmail",
+          "standing" = excluded."standing",
+          "notetakerName" = excluded."notetakerName",
+          "chatMessage" = excluded."chatMessage"
+        returning "id", "startsAt", "link", "notetakerName", "chatMessage", "standing"
+      `,
+    });
+
+    const updateStanding = SqlSchema.findOne({
+      Request: MeetingStandingChange,
+      Result: CalendarMeetingFieldsRow,
+      execute: ({ id, standing }) => sql`
+        update "meetings" set "standing" = ${standing}
+        where "id" = ${id}
+        returning "id", "startsAt", "link", "notetakerName", "chatMessage", "standing"
+      `,
+    });
+
+    const deleteAttendees = SqlSchema.void({
+      Request: MeetingId,
+      execute: (meetingId) => sql`delete from "meeting_attendees" where "meetingId" = ${meetingId}`,
+    });
+
+    const insertAttendees = SqlSchema.void({
+      Request: Schema.Array(InsertAttendee),
+      execute: (rows) => sql`insert into "meeting_attendees" ${sql.insert(rows)}`,
+    });
+
+    const findPlanBases = SqlSchema.findAll({
+      Request: Window,
+      Result: PlanBaseRow,
+      execute: ({ from, to }) => sql`
+        select "iCalUId", "calendarRevision", "organizationVersion"
+        from "calendar_plans"
+        where "startsAt" >= ${from} and "startsAt" < ${to}
+        order by "startsAt", "iCalUId"
+      `,
+    });
+
+    const findUpcomingCalendarMeetings = SqlSchema.findAll({
+      Request: OwnedRange,
+      Result: ICalUIdRow,
+      execute: ({ ownerId, from, to }) => sql`
+        select "iCalUId" from "meetings"
+        where "ownerId" = ${ownerId} and "source" = 'calendar'
+          and "endsAt" > ${from} and "startsAt" < ${to}
+        order by "startsAt", "iCalUId"
+      `,
+    });
+
+    const insertSkip = SqlSchema.void({
+      Request: InsertSkip,
+      execute: (row) => sql`
+        insert into "meeting_skips" ${sql.insert(row)}
+        on conflict ("meetingId", "userId") do nothing
+      `,
+    });
+
+    const findSkips = SqlSchema.findAll({
+      Request: Schema.Array(ICalUId),
+      Result: SkipRow,
+      execute: (iCalUIds) => sql`
+        select "meetings"."iCalUId", "meeting_skips"."userId"
+        from "meeting_skips" join "meetings" on "meetings"."id" = "meeting_skips"."meetingId"
+        where ${sql.in("meetings.iCalUId", iCalUIds)}
+      `,
+    });
+
     const withBotSessions = Effect.fnUntraced(function* (meetings: ReadonlyArray<MeetingRow>) {
       const sessions = yield* findBotSessionsOfMeetings(meetings.map((meeting) => meeting.id));
       const history = yield* findHistoryOfBotSessions(sessions.map((session) => session.id));
@@ -258,17 +598,14 @@ export const MeetingRepositoryLayer = Layer.effect(
       const sessionsByMeeting = Arr.groupBy(
         sessions.map((session): BotSessionWithHistory => ({
           ...session,
-          target: Option.none(),
           history: (historyBySession[session.id] ?? []).map(toHistoryEntry),
         })),
         (session) => session.meetingId,
       );
 
-      return meetings.map((meeting): MeetingRecord => ({
-        ...meeting,
-        calendar: Option.none(),
-        botSessions: sessionsByMeeting[meeting.id] ?? [],
-      }));
+      return meetings.map((meeting) =>
+        toMeetingRecord(meeting, sessionsByMeeting[meeting.id] ?? []),
+      );
     });
 
     const sendAdHoc = Effect.fnUntraced(function* (request: AdHocSend) {
@@ -347,6 +684,158 @@ export const MeetingRepositoryLayer = Layer.effect(
       return "committed" as const;
     });
 
+    const claimPlan = (write: CalendarPlanWrite) =>
+      Option.match(write.expectedVersion, {
+        onNone: () =>
+          insertFirstPlan({
+            iCalUId: write.iCalUId,
+            version: 1,
+            plannedAt: write.at,
+            ...write.basis,
+          }),
+        onSome: (expectedVersion) =>
+          updatePlan({
+            iCalUId: write.iCalUId,
+            expectedVersion,
+            plannedAt: write.at,
+            ...write.basis,
+          }),
+      });
+
+    const writeMeeting = Effect.fnUntraced(function* (
+      write: CalendarPlanWrite,
+      before: Option.Option<CalendarMeetingFields>,
+    ) {
+      if (CalendarPlan.guards.NotAMeeting(write.plan)) {
+        const standing = standingOf(write.plan);
+
+        if (Option.isNone(before) || before.value.standing === standing) {
+          return before;
+        }
+
+        return Option.some(yield* updateStanding({ id: before.value.id, standing }));
+      }
+
+      const plan = write.plan;
+
+      const meeting = yield* upsertCalendarMeeting({
+        source: "calendar",
+        iCalUId: write.iCalUId,
+        ownerId: plan.ownerId,
+        link: plan.link,
+        platform: plan.platform,
+        startsAt: plan.startsAt,
+        endsAt: plan.endsAt,
+        createdAt: write.at,
+        title: plan.title,
+        occurrence: plan.occurrence,
+        organizerName: Option.map(plan.organizer, (organizer) => organizer.name),
+        organizerEmail: Option.map(plan.organizer, (organizer) => organizer.address),
+        standing: plan.standing,
+        notetakerName: plan.notetakerName,
+        chatMessage: plan.chatMessage,
+      });
+
+      yield* deleteAttendees(meeting.id);
+
+      if (Arr.isReadonlyArrayNonEmpty(plan.attendees)) {
+        yield* insertAttendees(
+          plan.attendees.map((attendee) => ({ meetingId: meeting.id, ...attendee })),
+        );
+      }
+
+      return Option.some(meeting);
+    });
+
+    const scheduleBotSession = Effect.fnUntraced(function* (
+      write: CalendarPlanWrite,
+      meeting: CalendarMeetingFields,
+    ) {
+      if (!CalendarPlan.guards.CalendarMeeting(write.plan) || Option.isNone(write.newBotSession)) {
+        return Option.none<BotSessionId>();
+      }
+
+      const inserted = yield* insertBotSessionUnlessActive({
+        meetingId: meeting.id,
+        state: "scheduled",
+        link: meeting.link,
+        notetakerName: meeting.notetakerName,
+        chatMessage: meeting.chatMessage,
+        rules: write.newBotSession.value.rules,
+        scheduledFor: write.newBotSession.value.scheduledFor,
+        createdAt: write.at,
+      });
+
+      if (Option.isNone(inserted)) {
+        return Option.none<BotSessionId>();
+      }
+
+      yield* insertHistoryEntry({
+        botSessionId: inserted.value.id,
+        version: 0,
+        at: write.at,
+        state: "scheduled",
+        reason: "calendar_scheduled",
+        detail: Option.none(),
+      });
+
+      return Option.some(inserted.value.id);
+    });
+
+    const botSessionToWake = Effect.fnUntraced(function* (
+      write: CalendarPlanWrite,
+      before: Option.Option<CalendarMeetingFields>,
+      meeting: CalendarMeetingFields,
+    ) {
+      const created = yield* scheduleBotSession(write, meeting);
+
+      if (Option.isSome(created)) {
+        return created;
+      }
+
+      if (!Option.exists(before, (stored) => readsDifferently(stored, meeting))) {
+        return Option.none<BotSessionId>();
+      }
+
+      return Option.map(yield* findActiveBotSession(meeting.id), ({ id }) => id);
+    });
+
+    const applyCalendarPlan = Effect.fnUntraced(function* (write: CalendarPlanWrite) {
+      const claimed = yield* claimPlan(write);
+
+      if (Option.isNone(claimed)) {
+        return "stale" as const;
+      }
+
+      const before = yield* findCalendarMeeting(write.iCalUId);
+      const meeting = yield* writeMeeting(write, before);
+
+      const wake = Option.isSome(meeting)
+        ? yield* botSessionToWake(write, before, meeting.value)
+        : Option.none<BotSessionId>();
+
+      const meetingId = Option.map(meeting, ({ id }) => id);
+
+      yield* recordPlannedMeeting({
+        iCalUId: write.iCalUId,
+        meetingId,
+        startsAt: Option.map(meeting, ({ startsAt }) => startsAt),
+      });
+
+      return { meetingId, wake };
+    });
+
+    const skipsOf = Effect.fnUntraced(function* (iCalUIds: ReadonlyArray<ICalUId>) {
+      const rows = yield* findSkips(iCalUIds);
+      const skips = new Map<ICalUId, Set<UserId>>();
+
+      for (const { iCalUId, userId } of rows) {
+        skips.set(iCalUId, (skips.get(iCalUId) ?? new Set()).add(userId));
+      }
+
+      return skips;
+    });
+
     return MeetingStore.of({
       sendAdHoc: (request) =>
         sendAdHoc(request).pipe(
@@ -368,11 +857,7 @@ export const MeetingRepositoryLayer = Layer.effect(
           Effect.withSpan("MeetingRepository.listMeetings"),
         ),
       loadBotSession: (id) =>
-        findBotSession(id).pipe(
-          Effect.map(Option.map((session) => ({ ...session, target: Option.none() }))),
-          Effect.orDie,
-          Effect.withSpan("MeetingRepository.loadBotSession"),
-        ),
+        findBotSession(id).pipe(Effect.orDie, Effect.withSpan("MeetingRepository.loadBotSession")),
       commitChange: (id, expectedVersion, change) =>
         commitChange(id, expectedVersion, change).pipe(
           sql.withTransaction,
@@ -385,12 +870,39 @@ export const MeetingRepositoryLayer = Layer.effect(
           Effect.orDie,
           Effect.withSpan("MeetingRepository.findOverdue"),
         ),
-      loadCalendarPlan: () => notBuilt("loadCalendarPlan"),
-      applyCalendarPlan: () => notBuilt("applyCalendarPlan"),
-      planBases: () => notBuilt("planBases"),
-      upcomingCalendarMeetingsOf: () => notBuilt("upcomingCalendarMeetingsOf"),
-      skip: () => notBuilt("skip"),
-      skipsOf: () => notBuilt("skipsOf"),
+      loadCalendarPlan: (iCalUId) =>
+        findCalendarPlan(iCalUId).pipe(
+          Effect.map(
+            Option.map(({ version, calendarRevision, organizationVersion, meeting }) => ({
+              version,
+              basis: { calendarRevision, organizationVersion },
+              meeting,
+            })),
+          ),
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.loadCalendarPlan"),
+        ),
+      applyCalendarPlan: (write) =>
+        applyCalendarPlan(write).pipe(
+          sql.withTransaction,
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.applyCalendarPlan"),
+        ),
+      planBases: (window) =>
+        findPlanBases(window).pipe(Effect.orDie, Effect.withSpan("MeetingRepository.planBases")),
+      upcomingCalendarMeetingsOf: (ownerId, window) =>
+        findUpcomingCalendarMeetings({ ownerId, ...window }).pipe(
+          Effect.map(Arr.map((row) => row.iCalUId)),
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.upcomingCalendarMeetingsOf"),
+        ),
+      skip: (meetingId, userId, at) =>
+        insertSkip({ meetingId, userId, createdAt: at }).pipe(
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.skip"),
+        ),
+      skipsOf: (iCalUIds) =>
+        skipsOf(iCalUIds).pipe(Effect.orDie, Effect.withSpan("MeetingRepository.skipsOf")),
     });
   }),
 );
