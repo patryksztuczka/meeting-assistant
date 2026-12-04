@@ -4,7 +4,10 @@ import { BotReport } from "@meeting-assistant/domain/meetings/bot-protocol";
 import { Meeting } from "@meeting-assistant/domain/meetings/meeting";
 import type { MeetingId } from "@meeting-assistant/domain/meetings/meeting";
 import { MeetingNotFoundError } from "@meeting-assistant/domain/meetings/meeting.errors";
-import { GetTranscriptResult } from "@meeting-assistant/domain/transcripts/transcript";
+import {
+  GetTranscriptResult,
+  SearchTranscriptsResult,
+} from "@meeting-assistant/domain/transcripts/transcript";
 import {
   NoTranscriptError,
   TranscriptNotReadyError,
@@ -20,6 +23,7 @@ import {
   ORIGIN,
   readJson,
   readToolError,
+  readToolErrorText,
   readToolResult,
   serveApi,
   toolCall,
@@ -330,6 +334,120 @@ layer(ApiWithMembersTestLayer)("Transcripts through the api", (it) => {
 
       assert.strictEqual(forged.status, 403);
       assert.strictEqual(garbage.status, 403);
+      assert.strictEqual(missing.status, 400);
+    }),
+  );
+
+  it.effect("searchTranscripts over MCP finds what was said, by whom and when, newest first", () =>
+    Effect.gen(function* () {
+      const send = yield* serveApi;
+
+      yield* TestClock.adjust(Duration.days(1));
+
+      const startedAt = yield* DateTime.now;
+      const meetingId = yield* transcribedMeeting(send, 1);
+
+      const saidAt = (seconds: number) =>
+        DateTime.formatIso(DateTime.addDuration(startedAt, Duration.seconds(seconds)));
+
+      const result = yield* readToolResult(
+        SearchTranscriptsResult,
+        yield* send(
+          toolCall(alice, "searchTranscripts", {
+            query: "ROADMAP",
+            speaker: "bob example",
+            from: DateTime.formatIso(startedAt),
+          }),
+        ),
+      );
+
+      assert.deepStrictEqual(
+        result.matches.map((match) => [
+          match.meetingId,
+          match.meetingTitle,
+          match.speaker,
+          match.startMs,
+          DateTime.formatIso(match.at),
+        ]),
+        [
+          [meetingId, null, "Bob Example", 50_000, saidAt(50)],
+          [meetingId, null, "Bob Example", 30_000, saidAt(30)],
+          [meetingId, null, "Bob Example", 10_000, saidAt(10)],
+        ],
+      );
+      assert.include(result.matches[0]?.snippet, "Point 6: we went through the **roadmap**");
+      assert.isFalse(result.more);
+    }),
+  );
+
+  it.effect("searchTranscripts over HTTP keeps to the limit and says there are more", () =>
+    Effect.gen(function* () {
+      const send = yield* serveApi;
+
+      yield* TestClock.adjust(Duration.days(1));
+
+      const startedAt = yield* DateTime.now;
+
+      yield* transcribedMeeting(send, 1);
+
+      const result = yield* readJson(
+        SearchTranscriptsResult,
+        yield* send(
+          httpRequest(
+            alice,
+            "GET",
+            `/api/transcripts/search?${new URLSearchParams({
+              query: "roadmap",
+              from: DateTime.formatIso(startedAt),
+              limit: "4",
+            }).toString()}`,
+          ),
+        ),
+      );
+
+      assert.deepStrictEqual(
+        result.matches.map((match) => match.startMs),
+        [50_000, 40_000, 30_000, 20_000],
+      );
+      assert.isTrue(result.more);
+    }),
+  );
+
+  it.effect("searchTranscripts never shows a Meeting the caller has no Access to", () =>
+    Effect.gen(function* () {
+      const send = yield* serveApi;
+
+      yield* transcribedMeeting(send, 1);
+
+      const byOwner = yield* readToolResult(
+        SearchTranscriptsResult,
+        yield* send(toolCall(alice, "searchTranscripts", { query: "roadmap", limit: 1 })),
+      );
+
+      const byOther = yield* readToolResult(
+        SearchTranscriptsResult,
+        yield* send(toolCall(bob, "searchTranscripts", { query: "roadmap" })),
+      );
+
+      assert.strictEqual(byOwner.matches.length, 1);
+      assert.deepStrictEqual(byOther.matches, []);
+      assert.isFalse(byOther.more);
+    }),
+  );
+
+  it.effect("searchTranscripts refuses an empty query and says what to pass", () =>
+    Effect.gen(function* () {
+      const send = yield* serveApi;
+
+      const overMcp = yield* readToolErrorText(
+        yield* send(toolCall(alice, "searchTranscripts", { query: "   " })),
+      );
+
+      const blank = yield* send(httpRequest(alice, "GET", "/api/transcripts/search?query=%20%20"));
+      const missing = yield* send(httpRequest(alice, "GET", "/api/transcripts/search"));
+
+      assert.include(overMcp, "Pass at least one word to search for");
+      assert.strictEqual(blank.status, 400);
       assert.strictEqual(missing.status, 400);
     }),
   );

@@ -6,7 +6,15 @@ import { HttpAuthentication } from "../identity/authentication.ts";
 import { MeetingNotFoundError } from "../meetings/meeting.errors.ts";
 import { MeetingId } from "../meetings/meeting.ts";
 import { NoTranscriptError, TranscriptNotReadyError } from "./transcript.errors.ts";
-import { GetTranscriptResult, TranscriptDelivery, TranscriptFormat } from "./transcript.ts";
+import {
+  GetTranscriptResult,
+  SEARCH_LIMIT_DEFAULT,
+  SEARCH_LIMIT_MAX,
+  SearchTranscriptsInput,
+  SearchTranscriptsResult,
+  TranscriptDelivery,
+  TranscriptFormat,
+} from "./transcript.ts";
 
 export const GetTranscript = defineContract("getTranscript", {
   title: "Get a transcript",
@@ -23,7 +31,17 @@ export const GetTranscript = defineContract("getTranscript", {
   http: { method: "GET", path: "/:meetingId" },
 });
 
-export const TranscriptsContracts = [GetTranscript] as const;
+export const SearchTranscripts = defineContract("searchTranscripts", {
+  title: "Search transcripts",
+  description: `Find what was said across the Transcripts of every Meeting the signed-in User may read: the ones they own, were invited to and did not decline, or that were shared with them. Returns matching Segments, newest first, each with the Meeting id and title, the speaker, when it was said (at, and startMs since the recording started) and a snippet with the matched words in **bold**. Letter case and Polish diacritics do not matter: zazolc finds Zażółć. Words match whole, without stemming, so for a Polish word also try its other forms with or, for example "spotkanie or spotkania or spotkaniu". Every word must appear in the same Segment; wrap words in quotes to match a phrase, and put - before a word to exclude it. from and to limit when the Segment was said (from inclusive, to exclusive). speaker keeps Segments whose speaker name contains all its words. At most limit matches come back (default ${SEARCH_LIMIT_DEFAULT}, at most ${SEARCH_LIMIT_MAX}); more is true when there were others, so narrow the search or the dates. A snippet is only part of a Segment: call getTranscript with the Meeting id for the full text before you quote or summarise it.`,
+  input: SearchTranscriptsInput,
+  output: SearchTranscriptsResult,
+  failure: Schema.Never,
+  annotations: { readOnly: true, idempotent: true },
+  http: { method: "GET", path: "/search" },
+});
+
+export const TranscriptsContracts = [GetTranscript, SearchTranscripts] as const;
 
 export class TranscriptsHttpApi extends toHttpApiGroup("transcripts", TranscriptsContracts)
   .middleware(HttpAuthentication)

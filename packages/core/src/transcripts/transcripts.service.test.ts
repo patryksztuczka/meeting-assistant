@@ -3,15 +3,19 @@ import { UserId } from "@meeting-assistant/domain/identity/user";
 import { BotSessionId, MeetingId } from "@meeting-assistant/domain/meetings/meeting";
 import type { BotSessionState, HistoryReason } from "@meeting-assistant/domain/meetings/meeting";
 import { MeetingNotFoundError } from "@meeting-assistant/domain/meetings/meeting.errors";
-import { GetTranscriptResult, Segment } from "@meeting-assistant/domain/transcripts/transcript";
+import {
+  GetTranscriptResult,
+  SearchQuery,
+  Segment,
+} from "@meeting-assistant/domain/transcripts/transcript";
 import { TranscriptId } from "@meeting-assistant/domain/transcripts/transcript";
-import { DateTime, Effect, Layer, Option } from "effect";
+import { Array as Arr, DateTime, Effect, Layer, Option, Ref } from "effect";
 
 import { MeetingsService } from "../meetings/index.ts";
 import { TranscriptLinks } from "./transcript-links.ts";
 import type { TranscriptLinkClaims, TranscriptLinkRequest } from "./transcript-links.ts";
 import { TranscriptStore } from "./transcript.store.ts";
-import type { StoredTranscript } from "./transcript.store.ts";
+import type { FoundSegment, SegmentSearch, StoredTranscript } from "./transcript.store.ts";
 import { TranscriptLinkInvalidError } from "./transcripts.errors.ts";
 import { TranscriptsService } from "./transcripts.service.ts";
 
@@ -220,5 +224,126 @@ describe("TranscriptsService.readForLink", () => {
 
       assert.strictEqual(error._tag, "MeetingNotFoundError");
     }).pipe(Effect.provide(serviceWith(latest("done", "transcribed"), Option.some(short)))),
+  );
+});
+
+const untitledMeetingId = MeetingId.make("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
+
+const foundIn = (id: MeetingId, index: number): FoundSegment => ({
+  meetingId: id,
+  speaker: "Ana",
+  at: DateTime.makeUnsafe(`2026-12-04T10:${String(59 - index).padStart(2, "0")}:00.000Z`),
+  startMs: index * 1_000,
+  snippet: `**umowa** ${index}`,
+});
+
+const searching = (found: ReadonlyArray<FoundSegment>) =>
+  Effect.gen(function* () {
+    const searches = yield* Ref.make<ReadonlyArray<SegmentSearch>>([]);
+
+    const layer = TranscriptsService.layer.pipe(
+      Layer.provide([
+        Layer.mock(MeetingsService)({
+          listRecordedMeetings: (userId) =>
+            Effect.succeed(
+              userId === alice
+                ? [
+                    { meetingId, title: Option.some("Umowa z Acme") },
+                    { meetingId: untitledMeetingId, title: Option.none() },
+                  ]
+                : [],
+            ),
+        }),
+        Layer.mock(TranscriptStore)({
+          search: (search) =>
+            Effect.as(
+              Ref.update(searches, (all) => [...all, search]),
+              found.filter((segment) => search.meetingIds.includes(segment.meetingId)),
+            ),
+        }),
+        Links,
+      ]),
+    );
+
+    return { layer, searches };
+  });
+
+describe("TranscriptsService.search", () => {
+  it.effect("searches the recorded Meetings the caller reads and names each one", () =>
+    Effect.gen(function* () {
+      const { layer, searches } = yield* searching([
+        foundIn(meetingId, 0),
+        foundIn(untitledMeetingId, 1),
+      ]);
+
+      const result = yield* Effect.flatMap(TranscriptsService, (transcripts) =>
+        transcripts.search(alice, {
+          query: SearchQuery.make("umowa"),
+          speaker: "Ana",
+          from: DateTime.makeUnsafe("2026-12-01T00:00:00.000Z"),
+        }),
+      ).pipe(Effect.provide(layer));
+
+      const [search] = yield* Ref.get(searches);
+
+      assert.deepStrictEqual(search?.meetingIds, [meetingId, untitledMeetingId]);
+      assert.deepStrictEqual(search?.speaker, Option.some("Ana"));
+      assert.deepStrictEqual(
+        Option.map(search?.from ?? Option.none(), DateTime.formatIso),
+        Option.some("2026-12-01T00:00:00.000Z"),
+      );
+      assert.deepStrictEqual(search?.to, Option.none());
+      assert.deepStrictEqual(
+        result.matches.map((match) => [match.meetingTitle, match.snippet]),
+        [
+          ["Umowa z Acme", "**umowa** 0"],
+          [null, "**umowa** 1"],
+        ],
+      );
+      assert.isFalse(result.more);
+    }),
+  );
+
+  it.effect("returns up to 20 matches by default and says when there were more", () =>
+    Effect.gen(function* () {
+      const { layer, searches } = yield* searching(
+        Arr.makeBy(30, (index) => foundIn(meetingId, index)),
+      );
+
+      const result = yield* Effect.flatMap(TranscriptsService, (transcripts) =>
+        transcripts.search(alice, { query: SearchQuery.make("umowa") }),
+      ).pipe(Effect.provide(layer));
+
+      const [search] = yield* Ref.get(searches);
+
+      assert.strictEqual(search?.limit, 21);
+      assert.strictEqual(result.matches.length, 20);
+      assert.isTrue(result.more);
+    }),
+  );
+
+  it.effect("says there are no more when exactly the limit matched", () =>
+    Effect.gen(function* () {
+      const { layer } = yield* searching(Arr.makeBy(5, (index) => foundIn(meetingId, index)));
+
+      const result = yield* Effect.flatMap(TranscriptsService, (transcripts) =>
+        transcripts.search(alice, { query: SearchQuery.make("umowa"), limit: 5 }),
+      ).pipe(Effect.provide(layer));
+
+      assert.strictEqual(result.matches.length, 5);
+      assert.isFalse(result.more);
+    }),
+  );
+
+  it.effect("finds nothing for someone who reads no recorded Meeting", () =>
+    Effect.gen(function* () {
+      const { layer } = yield* searching([foundIn(meetingId, 0)]);
+
+      const result = yield* Effect.flatMap(TranscriptsService, (transcripts) =>
+        transcripts.search(UserId.make("user-mallory"), { query: SearchQuery.make("umowa") }),
+      ).pipe(Effect.provide(layer));
+
+      assert.deepStrictEqual(result.matches, []);
+    }),
   );
 });

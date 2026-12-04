@@ -6,7 +6,10 @@ import { BotReport } from "@meeting-assistant/domain/meetings/bot-protocol";
 import { Meeting, MeetingSummary } from "@meeting-assistant/domain/meetings/meeting";
 import type { MeetingId } from "@meeting-assistant/domain/meetings/meeting";
 import { MeetingNotFoundError } from "@meeting-assistant/domain/meetings/meeting.errors";
-import { GetTranscriptResult } from "@meeting-assistant/domain/transcripts/transcript";
+import {
+  GetTranscriptResult,
+  SearchTranscriptsResult,
+} from "@meeting-assistant/domain/transcripts/transcript";
 import { FakeMicrosoft365 } from "@meeting-assistant/microsoft-graph/testing";
 import type { FakeAttendee, FakeContact } from "@meeting-assistant/microsoft-graph/testing";
 import { DateTime, Duration, Effect, Layer, Schema } from "effect";
@@ -148,6 +151,22 @@ const listedOn = (reader: User, day: string) =>
     (response) => readToolResult(MeetingList, response),
   ).pipe(Effect.map(({ meetings }) => meetings.map((meeting) => meeting.id)));
 
+const foundOn = (reader: User, day: string) =>
+  Effect.flatMap(
+    send(
+      toolCall(reader, "searchTranscripts", {
+        query: "Roadmap",
+        from: `${day}T00:00:00.000Z`,
+        to: `${day}T23:59:59.000Z`,
+      }),
+    ),
+    (response) => readToolResult(SearchTranscriptsResult, response),
+  ).pipe(
+    Effect.map(({ matches }) =>
+      matches.map((match) => `${match.meetingId} ${match.meetingTitle ?? ""} ${match.speaker}`),
+    ),
+  );
+
 const share = (owner: User, id: MeetingId, person: FakeContact) =>
   Effect.flatMap(
     send(toolCall(owner, "shareMeeting", { id, memberEmail: person.email })),
@@ -257,6 +276,29 @@ layer(WorldLayer, { excludeTestServices: true })("Access to Meetings and Transcr
       }).pipe(Effect.provide(TestClock.layer())),
   );
 
+  it.effect("searchTranscripts finds a Meeting's Segments only for the Members with Access", () =>
+    Effect.gen(function* () {
+      const meetingId = yield* transcribedCalendarMeeting("2027-01-19", [
+        { person: ben, response: "accepted" },
+        { person: cy, response: "declined" },
+      ]);
+
+      const owner = yield* userOf(ana);
+      const colleague = yield* userOf(nina);
+      const everySegment = Array.from({ length: 6 }, () => `${meetingId} Roadmap Ana Nowak`);
+
+      const beforeShare = yield* foundOn(colleague, "2027-01-19");
+
+      yield* share(owner, meetingId, nina);
+
+      assert.deepStrictEqual(yield* foundOn(owner, "2027-01-19"), everySegment);
+      assert.deepStrictEqual(yield* foundOn(yield* userOf(ben), "2027-01-19"), everySegment);
+      assert.deepStrictEqual(yield* foundOn(yield* userOf(cy), "2027-01-19"), []);
+      assert.deepStrictEqual(beforeShare, []);
+      assert.deepStrictEqual(yield* foundOn(colleague, "2027-01-19"), everySegment);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
   it.effect("a download link stops working once the Share it was made under is taken back", () =>
     Effect.gen(function* () {
       const meetingId = yield* transcribedCalendarMeeting("2027-01-14", [
@@ -325,15 +367,19 @@ layer(WorldLayer, { excludeTestServices: true })("Access to Meetings and Transcr
 
         const leaver = yield* userOf(lea);
         const before = yield* transcriptFor(leaver, meetingId);
+        const foundBefore = yield* foundOn(leaver, "2027-01-18");
 
         yield* microsoft.removePerson(lea.objectId);
         yield* world.syncDirectory;
 
         const after = yield* refusalFor(leaver, meetingId);
+        const foundAfter = yield* foundOn(leaver, "2027-01-18");
 
         assert.isTrue(GetTranscriptResult.guards.Inline(before));
+        assert.strictEqual(foundBefore.length, 6);
         assert.strictEqual(after.meetingId, meetingId);
         assert.deepStrictEqual(yield* listedOn(leaver, "2027-01-18"), []);
+        assert.deepStrictEqual(foundAfter, []);
       }).pipe(Effect.provide(TestClock.layer())),
   );
 });

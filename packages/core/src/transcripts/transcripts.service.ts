@@ -3,9 +3,13 @@ import type { MeetingId } from "@meeting-assistant/domain/meetings/meeting";
 import type { MeetingNotFoundError } from "@meeting-assistant/domain/meetings/meeting.errors";
 import {
   GetTranscriptResult,
+  SEARCH_LIMIT_DEFAULT,
+  SearchTranscriptsResult,
+  SegmentMatch,
   TRANSCRIPT_INLINE_MAX_BYTES,
 } from "@meeting-assistant/domain/transcripts/transcript";
 import type {
+  SearchTranscriptsInput,
   TranscriptDelivery,
   TranscriptFormat,
 } from "@meeting-assistant/domain/transcripts/transcript";
@@ -40,6 +44,10 @@ export interface TranscriptsServiceApi {
     RenderedTranscript,
     TranscriptLinkInvalidError | MeetingNotFoundError | TranscriptNotReadyError | NoTranscriptError
   >;
+  readonly search: (
+    userId: UserId,
+    input: SearchTranscriptsInput,
+  ) => Effect.Effect<SearchTranscriptsResult>;
 }
 
 const UNFINISHED_STATES = ["scheduled", "starting", "in_lobby", "recording", "processing"];
@@ -121,7 +129,44 @@ export class TranscriptsService extends Context.Service<
       return renderTranscript(transcript, claims.format);
     });
 
-    return { read, readForLink };
+    const search = Effect.fn("TranscriptsService.search")(function* (
+      userId: UserId,
+      input: SearchTranscriptsInput,
+    ) {
+      const recorded = yield* meetings.listRecordedMeetings(userId);
+
+      const titles = new Map(
+        recorded.map(({ meetingId, title }) => [meetingId, Option.getOrNull(title)]),
+      );
+
+      const limit = input.limit ?? SEARCH_LIMIT_DEFAULT;
+
+      const found = yield* transcripts.search({
+        meetingIds: recorded.map(({ meetingId }) => meetingId),
+        query: input.query,
+        from: Option.fromUndefinedOr(input.from),
+        to: Option.fromUndefinedOr(input.to),
+        speaker: Option.fromUndefinedOr(input.speaker),
+        limit: limit + 1,
+      });
+
+      return new SearchTranscriptsResult({
+        matches: found.slice(0, limit).map(
+          (segment) =>
+            new SegmentMatch({
+              meetingId: segment.meetingId,
+              meetingTitle: titles.get(segment.meetingId) ?? null,
+              speaker: segment.speaker,
+              at: segment.at,
+              startMs: segment.startMs,
+              snippet: segment.snippet,
+            }),
+        ),
+        more: found.length > limit,
+      });
+    });
+
+    return { read, readForLink, search };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make);
