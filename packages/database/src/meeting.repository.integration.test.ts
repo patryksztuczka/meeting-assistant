@@ -35,6 +35,8 @@ const bob = UserId.make("user-bob");
 
 const carol = UserId.make("user-carol");
 
+const dave = UserId.make("user-dave");
+
 const missingBotSessionId = BotSessionId.make("00000000-0000-4000-8000-000000000000");
 
 const rules = {
@@ -151,7 +153,8 @@ const seedUsers = Effect.gen(function* () {
     insert into "users" ("id", "name", "email", "emailVerified")
     values ('user-alice', 'Alice', 'alice@example.com', true),
            ('user-bob', 'Bob', 'bob@example.com', true),
-           ('user-carol', 'Carol', 'carol@example.com', true)
+           ('user-carol', 'Carol', 'carol@example.com', true),
+           ('user-dave', 'Dave', 'dave@example.com', true)
   `;
 });
 
@@ -194,7 +197,7 @@ describe("MeetingStore on Postgres", () => {
       }),
     );
 
-    it.effect("finds a Meeting only for its Owner", () =>
+    it.effect("finds an Ad-hoc Meeting only for its Owner until it is shared", () =>
       Effect.gen(function* () {
         const store = yield* MeetingStore;
 
@@ -202,7 +205,137 @@ describe("MeetingStore on Postgres", () => {
           adHoc({ link: freshLink(), sentAt: at("2026-12-01T10:00:00.000Z") }),
         );
 
-        assert.isTrue(Option.isNone(yield* store.findMeeting(bob, sent.meetingId)));
+        const before = yield* store.findMeeting(bob, sent.meetingId);
+
+        const share = {
+          meetingId: sent.meetingId,
+          sharedBy: alice,
+          at: at("2026-12-01T10:05:00.000Z"),
+        };
+
+        yield* store.share({ ...share, memberId: bob });
+        yield* store.share({ ...share, memberId: bob });
+        yield* store.share({ ...share, memberId: dave });
+
+        const shared = yield* store.findMeeting(bob, sent.meetingId);
+        const owners = yield* store.findMeeting(alice, sent.meetingId);
+
+        yield* store.unshare(sent.meetingId, bob);
+        yield* store.unshare(sent.meetingId, bob);
+
+        const unshared = yield* store.findMeeting(bob, sent.meetingId);
+        const stillShared = yield* store.findMeeting(dave, sent.meetingId);
+
+        assert.isTrue(Option.isNone(before));
+        assert.deepStrictEqual(
+          Option.map(shared, (meeting) => meeting.id),
+          Option.some(sent.meetingId),
+        );
+        assert.deepStrictEqual(
+          Option.map(owners, (meeting) => Arr.sort(meeting.sharedWith, Order.String)),
+          Option.some([bob, dave]),
+        );
+        assert.isTrue(Option.isNone(unshared));
+        assert.deepStrictEqual(
+          Option.map(stillShared, (meeting) => meeting.sharedWith),
+          Option.some([dave]),
+        );
+      }),
+    );
+
+    it.effect("finds a calendar Meeting for every invited Member who did not decline", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+
+        const meetingId = plannedMeetingId(
+          yield* applied(
+            store,
+            planWrite(
+              freshICalUId(),
+              planned(freshLink(), {
+                attendees: [
+                  { userId: alice, role: "organizer", response: "organizer" },
+                  { userId: bob, role: "attendee", response: "tentative" },
+                  { userId: carol, role: "attendee", response: "declined" },
+                ],
+              }),
+            ),
+          ),
+        );
+
+        const readers = yield* Effect.forEach([alice, bob, carol, dave], (reader) =>
+          Effect.map(store.findMeeting(reader, meetingId), Option.isSome),
+        );
+
+        assert.deepStrictEqual(readers, [true, true, false, false]);
+      }),
+    );
+
+    it.effect("lists the Meetings a Member owns, was invited to or was given a Share of", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const startsAt = at("2027-05-03T10:00:00.000Z");
+
+        const invited = plannedMeetingId(
+          yield* applied(
+            store,
+            planWrite(
+              freshICalUId(),
+              planned(freshLink(), {
+                startsAt,
+                endsAt: at("2027-05-03T10:30:00.000Z"),
+                attendees: [
+                  { userId: alice, role: "organizer", response: "organizer" },
+                  { userId: dave, role: "attendee", response: "not_responded" },
+                ],
+              }),
+            ),
+          ),
+        );
+
+        yield* applied(
+          store,
+          planWrite(
+            freshICalUId(),
+            planned(freshLink(), {
+              startsAt: at("2027-05-03T11:00:00.000Z"),
+              endsAt: at("2027-05-03T11:30:00.000Z"),
+              attendees: [
+                { userId: alice, role: "organizer", response: "organizer" },
+                { userId: dave, role: "attendee", response: "declined" },
+              ],
+            }),
+          ),
+        );
+
+        const shared = yield* store.sendAdHoc(
+          adHoc({ link: freshLink(), sentAt: at("2027-05-03T12:00:00.000Z") }),
+        );
+
+        const owned = yield* store.sendAdHoc(
+          adHoc({ ownerId: dave, link: freshLink(), sentAt: at("2027-05-03T13:00:00.000Z") }),
+        );
+
+        yield* store.sendAdHoc(
+          adHoc({ link: freshLink(), sentAt: at("2027-05-03T14:00:00.000Z") }),
+        );
+
+        yield* store.share({
+          meetingId: shared.meetingId,
+          memberId: dave,
+          sharedBy: alice,
+          at: at("2027-05-03T12:30:00.000Z"),
+        });
+
+        const listed = yield* store.listMeetings(dave, {
+          from: at("2027-05-03T00:00:00.000Z"),
+          to: at("2027-05-04T00:00:00.000Z"),
+        });
+
+        assert.deepStrictEqual(
+          listed.map((meeting) => meeting.id),
+          [invited, shared.meetingId, owned.meetingId],
+        );
       }),
     );
 

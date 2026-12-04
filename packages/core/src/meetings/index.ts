@@ -63,6 +63,7 @@ export type {
   PlanBasis,
   SentBot,
   SessionChange,
+  ShareWrite,
   StoredCalendarMeeting,
 } from "./meeting.store.ts";
 

@@ -107,7 +107,13 @@ const InsertBotSession = Schema.Struct({
   createdAt: Schema.DateTimeUtcFromDate,
 });
 
-const OwnedMeeting = Schema.Struct({ ownerId: UserId, id: MeetingId });
+const ReadMeeting = Schema.Struct({ reader: UserId, id: MeetingId });
+
+const ReadRange = Schema.Struct({
+  reader: UserId,
+  from: Schema.DateTimeUtcFromDate,
+  to: Schema.DateTimeUtcFromDate,
+});
 
 const OwnedRange = Schema.Struct({
   ownerId: UserId,
@@ -236,6 +242,15 @@ const InsertSkip = Schema.Struct({
 
 const SkipRow = Schema.Struct({ iCalUId: ICalUId, userId: UserId });
 
+const InsertShare = Schema.Struct({
+  meetingId: MeetingId,
+  userId: UserId,
+  sharedBy: UserId,
+  createdAt: Schema.DateTimeUtcFromDate,
+});
+
+const ShareKey = Schema.Struct({ meetingId: MeetingId, userId: UserId });
+
 const ICalUIdRow = Schema.Struct({ iCalUId: ICalUId });
 
 const IdRow = <S extends Schema.Top>(id: S) => Schema.Struct({ id });
@@ -251,6 +266,7 @@ const toHistoryEntry = (row: typeof HistoryEntryRow.Type): HistoryEntryRecord =>
 const toMeetingRecord = (
   { iCalUId, title, standing, ...meeting }: MeetingRow,
   botSessions: ReadonlyArray<BotSessionWithHistory>,
+  sharedWith: ReadonlyArray<UserId>,
 ): MeetingRecord => ({
   ...meeting,
   calendar: Option.zipWith(iCalUId, standing, (id, current) => ({
@@ -259,6 +275,7 @@ const toMeetingRecord = (
     standing: current,
   })),
   botSessions,
+  sharedWith,
 });
 
 const readsDifferently = (before: CalendarMeetingFields, after: CalendarMeetingFields) =>
@@ -304,6 +321,21 @@ export const MeetingRepositoryLayer = Layer.effect(
       where ${condition}
       order by "startsAt", "id"
     `;
+
+    const readableBy = (reader: string) => sql`(
+      "meetings"."ownerId" = ${reader}
+      or exists (
+        select 1 from "meeting_attendees"
+        where "meeting_attendees"."meetingId" = "meetings"."id"
+          and "meeting_attendees"."userId" = ${reader}
+          and "meeting_attendees"."response" <> 'declined'
+      )
+      or exists (
+        select 1 from "meeting_shares"
+        where "meeting_shares"."meetingId" = "meetings"."id"
+          and "meeting_shares"."userId" = ${reader}
+      )
+    )`;
 
     const findReusableMeeting = SqlSchema.findOneOption({
       Request: ReuseWindow,
@@ -360,19 +392,42 @@ export const MeetingRepositoryLayer = Layer.effect(
       `,
     });
 
-    const findOwnedMeeting = SqlSchema.findAll({
-      Request: OwnedMeeting,
+    const findReadableMeeting = SqlSchema.findAll({
+      Request: ReadMeeting,
       Result: MeetingRow,
-      execute: ({ ownerId, id }) => selectMeetings(sql`"id" = ${id} and "ownerId" = ${ownerId}`),
+      execute: ({ reader, id }) => selectMeetings(sql`"id" = ${id} and ${readableBy(reader)}`),
     });
 
-    const findMeetingsInRange = SqlSchema.findAll({
-      Request: OwnedRange,
+    const findReadableMeetingsInRange = SqlSchema.findAll({
+      Request: ReadRange,
       Result: MeetingRow,
-      execute: ({ ownerId, from, to }) =>
-        selectMeetings(
-          sql`"ownerId" = ${ownerId} and "startsAt" >= ${from} and "startsAt" < ${to}`,
-        ),
+      execute: ({ reader, from, to }) =>
+        selectMeetings(sql`"startsAt" >= ${from} and "startsAt" < ${to} and ${readableBy(reader)}`),
+    });
+
+    const findSharesOfMeetings = SqlSchema.findAll({
+      Request: Schema.Array(MeetingId),
+      Result: ShareKey,
+      execute: (meetingIds) => sql`
+        select "meetingId", "userId" from "meeting_shares"
+        where ${sql.in("meetingId", meetingIds)}
+        order by "meetingId", "createdAt", "userId"
+      `,
+    });
+
+    const insertShare = SqlSchema.void({
+      Request: InsertShare,
+      execute: (row) => sql`
+        insert into "meeting_shares" ${sql.insert(row)}
+        on conflict ("meetingId", "userId") do nothing
+      `,
+    });
+
+    const deleteShare = SqlSchema.void({
+      Request: ShareKey,
+      execute: ({ meetingId, userId }) => sql`
+        delete from "meeting_shares" where "meetingId" = ${meetingId} and "userId" = ${userId}
+      `,
     });
 
     const findBotSessionsOfMeetings = SqlSchema.findAll({
@@ -585,10 +640,13 @@ export const MeetingRepositoryLayer = Layer.effect(
       `,
     });
 
-    const withBotSessions = Effect.fnUntraced(function* (meetings: ReadonlyArray<MeetingRow>) {
-      const sessions = yield* findBotSessionsOfMeetings(meetings.map((meeting) => meeting.id));
+    const withDetails = Effect.fnUntraced(function* (meetings: ReadonlyArray<MeetingRow>) {
+      const meetingIds = meetings.map((meeting) => meeting.id);
+      const sessions = yield* findBotSessionsOfMeetings(meetingIds);
       const history = yield* findHistoryOfBotSessions(sessions.map((session) => session.id));
+      const shares = yield* findSharesOfMeetings(meetingIds);
       const historyBySession = Arr.groupBy(history, (entry) => entry.botSessionId);
+      const sharesByMeeting = Arr.groupBy(shares, (share) => share.meetingId);
 
       const sessionsByMeeting = Arr.groupBy(
         sessions.map((session): BotSessionWithHistory => ({
@@ -599,7 +657,11 @@ export const MeetingRepositoryLayer = Layer.effect(
       );
 
       return meetings.map((meeting) =>
-        toMeetingRecord(meeting, sessionsByMeeting[meeting.id] ?? []),
+        toMeetingRecord(
+          meeting,
+          sessionsByMeeting[meeting.id] ?? [],
+          (sharesByMeeting[meeting.id] ?? []).map((share) => share.userId),
+        ),
       );
     });
 
@@ -852,18 +914,28 @@ export const MeetingRepositoryLayer = Layer.effect(
           Effect.orDie,
           Effect.withSpan("MeetingRepository.sendAdHoc"),
         ),
-      findMeeting: (ownerId, id) =>
-        findOwnedMeeting({ ownerId, id }).pipe(
-          Effect.flatMap(withBotSessions),
+      findMeeting: (reader, id) =>
+        findReadableMeeting({ reader, id }).pipe(
+          Effect.flatMap(withDetails),
           Effect.map(Arr.head),
           Effect.orDie,
           Effect.withSpan("MeetingRepository.findMeeting"),
         ),
-      listMeetings: (ownerId, range) =>
-        findMeetingsInRange({ ownerId, ...range }).pipe(
-          Effect.flatMap(withBotSessions),
+      listMeetings: (reader, range) =>
+        findReadableMeetingsInRange({ reader, ...range }).pipe(
+          Effect.flatMap(withDetails),
           Effect.orDie,
           Effect.withSpan("MeetingRepository.listMeetings"),
+        ),
+      share: ({ meetingId, memberId, sharedBy, at }) =>
+        insertShare({ meetingId, userId: memberId, sharedBy, createdAt: at }).pipe(
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.share"),
+        ),
+      unshare: (meetingId, memberId) =>
+        deleteShare({ meetingId, userId: memberId }).pipe(
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.unshare"),
         ),
       loadBotSession: (id) =>
         findBotSession(id).pipe(Effect.orDie, Effect.withSpan("MeetingRepository.loadBotSession")),

@@ -123,6 +123,7 @@ const meeting = (botSessions: ReadonlyArray<BotSessionWithHistory>): MeetingReco
   endsAt: Option.none(),
   createdAt: at("09:00"),
   botSessions,
+  sharedWith: [],
 });
 
 interface Mailbox {

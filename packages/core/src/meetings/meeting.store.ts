@@ -77,6 +77,7 @@ export interface MeetingRecord {
   readonly endsAt: Option.Option<DateTime.Utc>;
   readonly createdAt: DateTime.Utc;
   readonly botSessions: ReadonlyArray<BotSessionWithHistory>;
+  readonly sharedWith: ReadonlyArray<UserId>;
 }
 
 export interface MeetingRange {
@@ -93,6 +94,13 @@ export interface AdHocSend {
   readonly notetakerName: string;
   readonly chatMessage: string;
   readonly rules: BotSessionRules;
+}
+
+export interface ShareWrite {
+  readonly meetingId: MeetingId;
+  readonly memberId: UserId;
+  readonly sharedBy: UserId;
+  readonly at: DateTime.Utc;
 }
 
 export interface SentBot {
@@ -179,13 +187,15 @@ export type ApplyPlanResult = "stale" | PlanApplied;
 export interface MeetingStoreApi {
   readonly sendAdHoc: (request: AdHocSend) => Effect.Effect<SentBot>;
   readonly findMeeting: (
-    ownerId: UserId,
+    reader: UserId,
     id: MeetingId,
   ) => Effect.Effect<Option.Option<MeetingRecord>>;
   readonly listMeetings: (
-    ownerId: UserId,
+    reader: UserId,
     range: MeetingRange,
   ) => Effect.Effect<ReadonlyArray<MeetingRecord>>;
+  readonly share: (write: ShareWrite) => Effect.Effect<void>;
+  readonly unshare: (meetingId: MeetingId, memberId: UserId) => Effect.Effect<void>;
   readonly loadBotSession: (id: BotSessionId) => Effect.Effect<Option.Option<BotSessionRecord>>;
   readonly commitChange: (
     id: BotSessionId,
