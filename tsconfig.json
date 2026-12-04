@@ -26,6 +26,9 @@
       "path": "packages/mail"
     },
     {
+      "path": "packages/microsoft-graph"
+    },
+    {
       "path": "packages/speech-to-text"
     },
     {
