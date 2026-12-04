@@ -5,13 +5,12 @@ You need Node 26.13.0 (`.node-version`), pnpm 11.28.9 and Docker.
 ## Start the stack
 
 ```sh
-pnpm install                                  # also installs the Git hooks
-pnpm --filter @meeting-assistant/bot build    # once, and after every change in apps/bot
-pnpm dev         # Postgres in Docker, migrations, the api Worker via alchemy dev, the web app via vp dev
+pnpm install     # also installs the Git hooks
+pnpm dev         # Postgres in Docker, migrations, the Bot's build, the api Worker via alchemy dev, the web app via vp dev
 pnpm dev:doctor  # in a second terminal: checks the stack and signs in the demo Member demo@example.com
 ```
 
-`alchemy dev` builds the Bot's container image from `apps/bot/dist/`, which only exists after the Bot's build. Without it the api answers every request with 502 and `Failed to build image "alchemy-dev/botsessionobject:..."`, and `pnpm dev:doctor` fails its api checks.
+`alchemy dev` builds the Bot's container image from `apps/bot/dist/`, so `pnpm dev` builds the Bot before it starts the api. Restart `pnpm dev` after a change in `apps/bot` or `packages/domain` to put it in the image. When the Bot does not build, `pnpm dev` stops and `.dev/logs/bot.log` says why.
 
 `pnpm dev` prints the URLs. Open the web URL, choose **Sign in as the demo Member** and you land on the home page with the MCP address to give your assistant. The CLI's `db migrate` command applies `packages/database/migrations/` to the local database on every start.
 

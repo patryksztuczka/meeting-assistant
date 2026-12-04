@@ -20,7 +20,7 @@ const STOP_GRACE_MS = 5_000;
 
 const USAGE =
   "Usage: node scripts/dev.mjs [up|stop|status|ports|db:up|db:migrate|db:down]\n" +
-  "  up          Postgres, migrations, the api and the web app (default)\n" +
+  "  up          Postgres, migrations, the Bot's build, the api and the web app (default)\n" +
   "  stop        stops a pnpm dev started from this worktree\n" +
   "  status      prints .dev/state.json when pnpm dev is running\n" +
   "  ports       prints the ports and URLs this worktree uses, without starting anything\n" +
@@ -106,6 +106,15 @@ const migrate = (root, variables, log) =>
     root,
     "pnpm",
     ["--silent", "--filter", "@meeting-assistant/cli", "start", "db", "migrate"],
+    variables,
+    log,
+  );
+
+const buildBot = (root, variables, log) =>
+  runLogged(
+    root,
+    "pnpm",
+    ["--silent", "--filter", "@meeting-assistant/bot", "run", "build"],
     variables,
     log,
   );
@@ -215,6 +224,21 @@ function prepareDatabase(root, variables) {
   return status;
 }
 
+function prepareBot(root, variables) {
+  const log = createWriteStream(logPath(root, "bot"), { flags: "w" });
+  const status = buildBot(root, variables, log);
+
+  log.end();
+
+  if (status !== 0) {
+    process.stderr.write(
+      `dev: the Bot did not build (log: ${logPath(root, "bot")}); alchemy dev builds the Bot's image from apps/bot/dist\n`,
+    );
+  }
+
+  return status;
+}
+
 async function up(root) {
   const running = runningState(root);
 
@@ -245,6 +269,8 @@ async function up(root) {
 
   if (prepareDatabase(root, variables) !== 0) return 1;
 
+  if (prepareBot(root, variables) !== 0) return 1;
+
   const api = startChild(
     root,
     "api",
@@ -269,7 +295,12 @@ async function up(root) {
     ports,
     urls,
     children: { api: api.pid, web: web.pid },
-    logs: { db: logPath(root, "db"), api: logPath(root, "api"), web: logPath(root, "web") },
+    logs: {
+      db: logPath(root, "db"),
+      bot: logPath(root, "bot"),
+      api: logPath(root, "api"),
+      web: logPath(root, "web"),
+    },
     startedAt: new Date().toISOString(),
   };
 

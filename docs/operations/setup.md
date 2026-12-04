@@ -14,7 +14,7 @@ Nobody has gone through this end to end on a real tenant and Cloudflare account 
 
 ## 1. Run it locally
 
-Fork and clone the repository, then follow [Local development](development.md): install, build the Bot, `pnpm dev`, `pnpm dev:doctor`. Set `BOOTSTRAP_ADMIN_EMAIL=demo@example.com` in `.env.local` and send a Notetaker to the fake meeting ([Send a Notetaker to the fake meeting](development.md#send-a-notetaker-to-the-fake-meeting)). When that Meeting reaches `done`, your machine can build and run everything the deployment runs.
+Fork and clone the repository, then follow [Local development](development.md): install, `pnpm dev`, `pnpm dev:doctor`. Set `BOOTSTRAP_ADMIN_EMAIL=demo@example.com` in `.env.local` and send a Notetaker to the fake meeting ([Send a Notetaker to the fake meeting](development.md#send-a-notetaker-to-the-fake-meeting)). When that Meeting reaches `done`, your machine can build and run everything the deployment runs.
 
 ## 2. Deploy once to learn the origin
 

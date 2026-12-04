@@ -17,8 +17,7 @@ It is early. Today it has sign-in with Microsoft, the Microsoft 365 connection a
 
 ```sh
 pnpm install
-pnpm --filter @meeting-assistant/bot build   # alchemy dev builds the Bot's image from its dist
-pnpm dev         # Postgres in Docker, the Worker via alchemy dev, the web app via vp dev
+pnpm dev         # Postgres in Docker, the Bot's build, the Worker via alchemy dev, the web app via vp dev
 pnpm dev:doctor  # checks the stack and signs in the demo Member demo@example.com
 ```
 
