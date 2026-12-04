@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Test behavior, not implementation
 
-A test is a claim about what the code does for its users: a caller of a service method, a client of an endpoint, a person in the browser. Behavior is what they can observe: the returned value, the typed error and its tag, a row they can read back, a mail in Mailpit, a response status. Implementation is what they cannot: private helpers, the order of internal calls, which store method did the work.
+A test is a claim about what the code does for its users: a caller of a service method, a client of an endpoint, a person in the browser. Behavior is what they can observe: the returned value, the typed error and its tag, a row they can read back, a response status. Implementation is what they cannot: private helpers, the order of internal calls, which store method did the work.
 
 ## Two imagined edits
 

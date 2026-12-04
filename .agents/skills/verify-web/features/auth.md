@@ -2,31 +2,36 @@
 
 ## What exists
 
-Email and password through better-auth, mounted at `/api/auth` in the api, with verified email required: sign-up sends a Verification link, and sign-in refuses an unverified User and sends a new one. Password reset by mail. GitHub and Google sign-in when their client id and secret are set; `GET /api/sign-in-methods` tells the web which buttons to show. Pages `/sign-up`, `/sign-in`, `/check-email`, `/email-verified`, `/forgot-password`, `/reset-password`, and a "Sign out" button in the header. The api reads the session in its HttpApi middleware and answers `401` without one.
+Sign-in with Microsoft only, through better-auth mounted at `/api/auth` in the api. The provider is configured for the deployment's Entra tenant, and `validateUserInfo` refuses another tenant (`wrong_tenant`), an Entra guest or a token without `acct` (`entra_guest`) on every Sign-in (Identity ADR 0003). A refusal returns to `/sign-in?error=<code>`, which explains it. Email and password routes answer `404`.
 
-Mail goes through the `Mailer` port; locally it lands in Mailpit, at `urls.mailpit` in `.dev/state.json` (root ADR 0006).
+`pnpm dev` sets `DEV_SIGN_IN=true`, which adds `POST /api/auth/dev/sign-in` (email and name, no password) and a "Sign in as the demo Member" button in Vite dev builds (Identity ADR 0004). The `/sign-in` page, the `/oauth/consent` page for MCP clients, and a "Sign out" button in the header. The api reads the session in its HttpApi middleware and answers `401` without one.
 
-Code: `apps/web/src/features/auth/`, `packages/auth/`, `packages/core/src/mail/` (templates), `packages/mail/`, tables created in `packages/database/migrations/0001_init.sql`.
+Code: `apps/web/src/features/auth/`, `packages/auth/` (`microsoft-claims.ts` is the tenant and guest check, `dev-sign-in.ts` the Dev sign-in), tables created in `packages/database/migrations/0001_init.sql`.
 
 ## How to reach it
 
-`/sign-in` and `/sign-up` while signed out. The demo user is `demo@example.com` / `demo12345`; `pnpm dev:doctor` creates and verifies it. For a new user, use a unique email such as `verify+<timestamp>@example.com`. Read mail in the Mailpit UI, or through its API: `GET <mailpit>/api/v1/search?query=to:<email>` for the newest message id, then `GET <mailpit>/api/v1/message/<id>` for its `Text` and `HTML`.
+`/sign-in` while signed out. The demo Member is `demo@example.com`; the button and `pnpm dev:doctor` sign it in. For a second User, post another email to the Dev sign-in:
+
+```sh
+curl -si -X POST "$WEB/api/auth/dev/sign-in" -H 'content-type: application/json' \
+  -d '{"email":"verify+2@example.com","name":"Second"}'
+```
+
+Microsoft sign-in itself needs a test tenant with a pinned `DEV_WEB_PORT` ([Entra app](../../../../docs/operations/entra-app.md)). Without `MICROSOFT_*` in `.env.local`, the Microsoft button answers with an error, which is expected.
 
 ## Drive
 
-1. On `/sign-up`, submit the empty form. Three field errors appear: name, email, password.
-2. Sign up a new user. You land on `/check-email`, and Mailpit holds "Confirm your email" for that address within a second.
-3. Before confirming, sign in with that user on `/sign-in`. The page says the email is not verified and that a new link was sent; Mailpit holds a second mail.
-4. Open the link from the newest mail. After sign-up it lands on `/email-verified`; after a refused sign-in it returns to the requested page, signed in.
-5. Sign out, then on `/forgot-password` ask for a reset. Mailpit holds "Reset your password"; its link opens `/reset-password`. Set a new password and sign in with it.
-6. Sign in as the demo user. You see the demo user's todos, not the new user's.
+1. Open `/sign-in`. It offers "Sign in with Microsoft" and, under "local development", "Sign in as the demo Member". No email or password field, no GitHub or Google.
+2. Open `/sign-in?error=wrong_tenant`, then `?error=entra_guest`. Each shows its sentence.
+3. Open `/todos` signed out. It redirects to `/sign-in?redirectTo=%2Ftodos`. Choose "Sign in as the demo Member". You land on `/todos`, signed in.
+4. Sign out. You are on `/sign-in` and `/todos` redirects again.
+5. `POST /api/auth/sign-in/email` and `/api/auth/sign-up/email` answer `404`.
+6. With a test tenant only: sign in with Microsoft as a member, then as an account of another tenant and as a guest. Only the member gets in.
 
 ## What usually lies
 
-- **"Invalid origin" or a rejected callback URL in dev.** `pnpm dev` sets `AUTH_BASE_URL` to the web URL, so links in mail and redirects stay on the web origin, and `AUTH_TRUSTED_ORIGINS` to the api URL, because the Vite proxy rewrites `Origin` to it. If sign-in fails only in dev with `403`, or a mail link answers with an invalid-callback error, one of the two drifted. Check `.dev/logs/api.log`.
-- **A link from an old mail.** Verification links last 24 hours, reset links one hour and once. Always open the newest message for the address.
-- **Stale data after sign-out.** The private routes keep their atoms in their own registry, which sign-out disposes when it leaves them (root ADR 0010). If something moves the todos atoms to the root registry, the next user briefly sees the previous user's todos. Step 6 after step 4 catches it.
+- **"Invalid origin" or a rejected callback URL in dev.** `pnpm dev` sets `AUTH_BASE_URL` to the web URL, so redirects stay on the web origin, and `AUTH_TRUSTED_ORIGINS` to the api URL, because the Vite proxy rewrites `Origin` to it. If sign-in fails only in dev with `403`, one of the two drifted. Check `.dev/logs/api.log`.
+- **The Dev sign-in hides the tenant check.** It never goes through Microsoft, so a broken `validateUserInfo` still lets the demo Member in. `apps/api/src/http/sign-in.integration.test.ts` drives the real callback with crafted ID tokens; run it when you touch `packages/auth`.
+- **Stale data after sign-out.** The private routes keep their atoms in their own registry, which sign-out disposes when it leaves them (root ADR 0010). If something moves the todos atoms to the root registry, the next user briefly sees the previous user's todos. Sign in as a second User after step 4 to catch it.
 - **A session cookie from an earlier run.** A reused browser profile is already signed in, so `/sign-in` jumps straight to `/`. Start from a fresh profile or sign out first.
-- **Unit tests of the forms.** They never talk to better-auth or Mailpit, so a broken `/api/auth` route or a broken mail adapter passes them.
-
-- **Verification mail after a refused sign-in goes to the home page.** `signIn.email` must receive a same-origin `callbackURL` for the requested page too. better-auth reuses it in the automatically sent verification mail. Checking only the sign-up mail misses this.
+- **Unit tests of the page.** They never talk to better-auth, so a broken `/api/auth` route passes them.

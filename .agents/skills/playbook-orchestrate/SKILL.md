@@ -29,7 +29,7 @@ You own the judgement: what gets built, its shape, how it splits, and whether wh
 
 6. **Write each brief from [brief-template.md](brief-template.md)** and fill every field. Name skills by name, so the delegate loads them with the Skill tool. Give principles as paths to their `SKILL.md`, since the Skill tool does not load them. Put a decision you have made under "Decided already", so the delegate builds to it instead of designing again. Check that every skill name in the brief exists in `.agents/skills/`.
 7. **Run the delegates.**
-   - Only slices with disjoint paths run in parallel. A delegate that writes code gets its own worktree: `delegate_task` with `isolation: "worktree"` in T3 Code, the Agent tool's `isolation: "worktree"` in Claude Code. `pnpm dev` gives each worktree its own ports, database and Mailpit inbox.
+   - Only slices with disjoint paths run in parallel. A delegate that writes code gets its own worktree: `delegate_task` with `isolation: "worktree"` in T3 Code, the Agent tool's `isolation: "worktree"` in Claude Code. `pnpm dev` gives each worktree its own ports and database.
    - Delegates share one machine. At most two of them run the dev stack, a simulator or a measurement at once. Check `uptime` and free disk (`df -h .`) before you start a third.
    - Wait for the result; do not poll it.
 8. **Check what comes back** (the `principle-prove-it-works` skill).

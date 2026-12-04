@@ -35,11 +35,7 @@ pnpm dev    # runs until stopped, so start it as a background task
 pnpm dev:doctor
 ```
 
-It checks the launcher and its children, Postgres, that every file in `packages/database/migrations` is applied, `/api/health` on the api and through the web proxy, the HTML shell, the demo user, and an authenticated `GET /api/todos`. It creates the demo user when it is missing:
-
-```
-demo@example.com / demo12345
-```
+It checks the launcher and its children, Postgres, that every file in `packages/database/migrations` is applied, `/api/health` on the api and through the web proxy, the HTML shell, the demo Member, and an authenticated `GET /api/todos`. It signs in `demo@example.com` through the Dev sign-in, which creates the User on first use (Identity ADR 0004).
 
 Every line must say `OK`. A `FAIL` names the log to read. Fix the environment before you touch the browser, or you will debug the wrong thing.
 
@@ -47,7 +43,7 @@ Every line must say `OK`. A `FAIL` names the log to read. Fix the environment be
 
 Open the feature file for what you changed and follow its "Drive" steps:
 
-- [features/auth.md](features/auth.md): sign up, sign in, sign out, redirects
+- [features/auth.md](features/auth.md): sign in, refusals, sign out, redirects
 - [features/errors.md](features/errors.md): missing URLs, render crashes and recovery
 - [features/todos.md](features/todos.md): list, add, toggle, remove
 
@@ -64,9 +60,7 @@ EVIDENCE="$PWD/.scratch/evidence"
 pnpm -s browser open "$WEB/sign-in"
 pnpm -s browser record start "$EVIDENCE/sign-in.mp4" --cursor
 pnpm -s browser snapshot -i
-pnpm -s browser fill @e1 "demo@example.com"
-pnpm -s browser fill @e2 "demo12345"
-pnpm -s browser click @e3
+pnpm -s browser click @e2   # "Sign in as the demo Member"
 pnpm -s browser wait --url "$WEB/"
 pnpm -s browser screenshot "$EVIDENCE/home.png"
 pnpm -s browser record stop
@@ -106,6 +100,6 @@ These hold for any feature. Each feature file ends with "What usually lies" for 
 - **Data that only lives in the cache.** A mutation that forgets its reactivity key still looks right until you reload. Reload after every write you check.
 - **The same data on two pages.** A list page with counts and a detail page that changes them: after a write on one, open the other and check it moved too.
 - **A 401 that looks like an empty list.** If a list is empty after sign-in, check `.dev/logs/api.log` and the network for `401` before you believe it.
-- **Owner isolation.** Another user must not see or change the demo user's rows. Sign up a second user in a fresh browser profile when you touch a store or the auth middleware.
+- **Owner isolation.** Another user must not see or change the demo Member's rows. Sign in a second User through the Dev sign-in in a fresh browser profile when you touch a store or the auth middleware.
 
 When you find a new one, add it in one line with how to see it: here when it holds for any feature, in the feature file when it does not.

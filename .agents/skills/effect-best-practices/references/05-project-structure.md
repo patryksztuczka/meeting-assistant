@@ -26,10 +26,6 @@ packages/core/src/                   # bounded contexts: services, ports, pure f
     todo.service.ts                  # TodosService
     todo.service.test.ts             # unit tests, Layer.mock for single failures
     todo-title.ts                    # pure functions
-  mail/
-    index.ts                         # @meeting-assistant/core/mail
-    mailer.ts                        # port Mailer
-    templates/                       # pure functions from data to subject, HTML and text
 
 packages/database/                   # adapter: the only SQL (root ADR 0003)
   src/
@@ -38,7 +34,6 @@ packages/database/                   # adapter: the only SQL (root ADR 0003)
     todo.repository.integration.test.ts
     testing/pg-test.ts               # Testcontainers Postgres layer (12)
   migrations/                        # NNNN_name.sql, app and better-auth tables (root ADR 0011)
-packages/mail/src/                   # adapter: Mailpit provides Mailer
 packages/auth/src/                   # adapter: better-auth, the authentication middleware layers
 packages/capability/src/             # defineContract, implement, the projections onto each transport (root ADR 0014)
 packages/client-runtime/src/         # what the apps share: api clients per context, their atoms (x.atoms.ts), clientRuntime, ApiOrigin, SessionExpiry

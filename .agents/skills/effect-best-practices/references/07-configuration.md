@@ -49,7 +49,7 @@ const TestConfig = ConfigProvider.layer(ConfigProvider.fromUnknown({ BETTER_AUTH
 
 ```env
 # @sensitive
-GITHUB_CLIENT_SECRET=
+MICROSOFT_CLIENT_SECRET=
 ```
 
 ### config.secrets: secrets are `Config.Redacted`

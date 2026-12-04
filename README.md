@@ -17,11 +17,11 @@ It is early. Today it has sign-in, the MCP server with OAuth and code mode, and 
 
 ```sh
 pnpm install
-pnpm dev         # Postgres and Mailpit in Docker, the Worker via alchemy dev, the web app via vp dev
-pnpm dev:doctor  # creates and verifies demo@example.com / demo12345
+pnpm dev         # Postgres in Docker, the Worker via alchemy dev, the web app via vp dev
+pnpm dev:doctor  # checks the stack and signs in the demo Member demo@example.com
 ```
 
-[Local development](docs/operations/development.md) covers what to install first, ports, mail and environment variables.
+[Local development](docs/operations/development.md) covers what to install first, ports, sign-in and environment variables.
 
 ## Deploy
 
@@ -31,7 +31,7 @@ pnpm run deploy      # builds, migrates, then alchemy deploy; plain `pnpm deploy
 
 You need a Cloudflare account and a Postgres reachable from the internet, such as Neon. [Deploy](docs/operations/deploy.md) covers both.
 
-A deployed api also needs a mail transport, because sign-up sends a confirmation link. Only Mailpit exists today, which keeps mail on your machine, and the api refuses to start in production without a real transport. Add one before the first deploy. Cloudflare Email Service is the natural candidate on this host (root ADR 0006).
+Members sign in with Microsoft, so a deploy also needs an app registered in the Organization's Entra tenant ([Entra app](docs/operations/entra-app.md)).
 
 ## Thanks
 
