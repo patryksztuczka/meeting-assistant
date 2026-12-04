@@ -2,7 +2,7 @@
 
 ## Contexts
 
-- [Todos](./docs/internals/todos/GLOSSARY.md): owns the Todos a User keeps, their titles and whether each is done. The example context; replace it with your product's first one.
+- [Todos](./docs/internals/todos/GLOSSARY.md): owns the Todos a User keeps, their titles and whether each is done. The template's example context. It stays until the Meetings context replaces it, because MCP serves only Todos today.
 - [Identity](./docs/internals/identity/GLOSSARY.md): owns every User, how they sign in and their Sessions. Sign-in runs on better-auth (Identity ADR 0001).
 
 ## Relationships

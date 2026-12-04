@@ -1,6 +1,6 @@
 # Signing in
 
-You need an account to keep a todo list. Sign in with an email and a password, or with GitHub or Google when the app offers them.
+You need an account to connect an AI assistant to meeting-assistant. Sign in with an email and a password, or with GitHub or Google when the app offers them.
 
 ## Create an account
 

@@ -1,72 +1,52 @@
-<p align="center">
-  <img src="apps/web/src/assets/beaver-animated.svg?v=9451bd7e" width="220" alt="The meeting-assistant beaver: a beaver in an orange hard hat carrying a stack of logs on its shoulder">
-</p>
+# meeting-assistant
 
-<h1 align="center">meeting-assistant</h1>
+An open-source meeting notetaker for one organization. A bot joins the Microsoft Teams and Google Meet meetings in members' Microsoft 365 calendars, records the audio, and the transcripts are served through MCP. You ask your AI assistant for a transcript ("save today's daily as `daily.md`") instead of clicking through a web app. The web app only hosts the sign-in and consent screens. It runs on Cloudflare.
 
-<p align="center">
-  <strong>Mistakes stop at the dam. </strong><br>
-  A starter that helps coding agents write good code and keep your project in shape.
-</p>
-
-<p align="center">
-  <a href="#quickstart">Quickstart</a> ·
-  <a href=".agents/skills/keep-or-cut/SKILL.md">Keep or cut</a> ·
-  <a href="AGENTS.md">AGENTS.md</a> ·
-  <a href="docs/README.md">Docs</a>
-</p>
-
-## Why a beaver
-
-A beaver does not ask the river to behave; it builds a dam that holds. This starter works the same way. Every rule that a tool can check is a lint rule, a type, an Effect diagnostic, a hook or a CI step, so a mistake fails `pnpm verify` on your machine instead of waiting for a reviewer. Whatever no tool can check is written down once, short, in [AGENTS.md](AGENTS.md).
-
-It ships a working product, not a hello world: a todo list behind sign-in, where each operation is one contract served over HttpApi, Effect RPC and MCP, stored in Postgres, tested against a real database, and a welcome page with the beaver. Each piece shows how that layer is meant to be written, and each one can be cut (see [Keep or cut](.agents/skills/keep-or-cut/SKILL.md#6-keep-or-cut)).
+It is early. Today it has sign-in, the MCP server with OAuth and code mode, and the template's todos example, which stays until the Meetings context replaces it. The plan is in the [roadmap, issue #1](https://github.com/patryksztuczka/meeting-assistant/issues/1).
 
 ## Stack
 
-- **Effect 4.0.7** on every server surface: `HttpApi`, RPC, CLI, SQL, Schema, Config. Pinned below 4.1.0 because Alchemy 2.0.0-beta.84 needs `effect/Crypto`.
-- **A Node server in a container** for the api and the static SPA, one process on one origin. Cloudflare Workers is the alternative host.
-- **Any Postgres**: yours in production, Docker locally, Testcontainers in tests.
-- **Alchemy 2** (beta): the infrastructure is an Effect program in `apps/infra/alchemy.run.ts`.
-- **better-auth** for sign-in, wired through `@alchemy.run/better-auth`.
-- **React 19** with React Router, Effect atoms for data (shared with the mobile app), React Hook Form (validated by the same Effect Schemas the api decodes), Tailwind 4, shadcn components and Paraglide for UI strings (English; add a locale in `apps/web/project.inlang`).
-- **Vite+ 1.4.0** (`vp`): dev server, build, Vitest, oxlint, oxfmt, task runner and Git hooks.
-- **TypeScript 7** with Effect diagnostics, **pnpm 11**, **Node 26**.
+- One Cloudflare Worker serves the api (HttpApi and MCP) and the web app on one origin, and reaches Postgres through Hyperdrive.
+- Effect 4.0.7 on every server surface, better-auth for sign-in, React 19 for the sign-in and consent screens.
+- Alchemy 2 (beta) declares the infrastructure in `apps/infra/alchemy.run.ts`.
+- Vite+ (`vp`), TypeScript 7 with Effect diagnostics, pnpm 11, Node 26.
+
+[AGENTS.md](AGENTS.md) has the commands, where code goes and the rules. [docs/README.md](docs/README.md) indexes the rest.
 
 ## Quickstart
 
 ```sh
 pnpm install
-pnpm dev
+pnpm dev         # Postgres and Mailpit in Docker, the Worker via alchemy dev, the web app via vp dev
+pnpm dev:doctor  # creates and verifies demo@example.com / demo12345
 ```
 
-[Local development](docs/operations/development.md) covers what to install first, the demo user, ports, mail, environment variables and social sign-in.
+[Local development](docs/operations/development.md) covers what to install first, ports, mail and environment variables.
 
 ## Deploy
 
 ```sh
-pnpm build
-pnpm run deploy      # alchemy deploy; plain `pnpm deploy` is a pnpm built-in
+pnpm run deploy      # builds, migrates, then alchemy deploy; plain `pnpm deploy` is a pnpm built-in
 ```
 
-One Alchemy stack builds the api image and runs it on a Docker host, this machine or a server over SSH, against a Postgres you bring. Point `DATABASE_URL` at the database and add a mail transport first. [Deploy](docs/operations/deploy.md) covers that and the Cloudflare host.
+You need a Cloudflare account and a Postgres reachable from the internet, such as Neon. [Deploy](docs/operations/deploy.md) covers both.
 
-## Make it yours
-
-Create a repository from the template and ask your agent for the first thing you want built. `AGENTS.md` sends it to the [`keep-or-cut` skill](.agents/skills/keep-or-cut/SKILL.md) first. The agent asks what you are building, explains each part, whether the api should speak HttpApi, RPC or both, and where it will run. It renames the project, cuts the parts you will not use (the web, desktop or mobile app, todos, auth, RPC, MCP, the CLI, i18n), and applies the GitHub settings. Not sure yet what you need? Then it only renames the project and cuts nothing. Then it adds an "Origin" section to the README naming the template commit you started from, deletes the skill, and goes on with your request.
-
-A part you cut can come back later: the skill at that template commit lists every file and line the part touches. Without an agent, follow the skill by hand.
+A deployed api also needs a mail transport, because sign-up sends a confirmation link. Only Mailpit exists today, which keeps mail on your machine, and the api refuses to start in production without a real transport. Add one before the first deploy. Cloudflare Email Service is the natural candidate on this host (root ADR 0006).
 
 ## Thanks
 
-meeting-assistant is my own starter, grown one need at a time, and it borrows from people who got there first:
+meeting-assistant started from [boberstack](https://github.com/patryksztuczka/boberstack), which borrows from:
 
-- [rat-stack](https://github.com/joelhooks/rat-stack) by Joel Hooks: the biggest inspiration for meeting-assistant. See [`UPSTREAM.md`](UPSTREAM.md).
-- [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan: the principle, playbook and review skills in `.agents/skills/` started there. See [`.agents/skills/UPSTREAM.md`](.agents/skills/UPSTREAM.md).
+- [rat-stack](https://github.com/joelhooks/rat-stack) by Joel Hooks. See [`UPSTREAM.md`](UPSTREAM.md).
+- [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan: the principle, playbook and review skills in `.agents/skills/`. See [`.agents/skills/UPSTREAM.md`](.agents/skills/UPSTREAM.md).
 - [anti-slop](https://github.com/dmmulroy/anti-slop) by Dillon Mulroy: the `anti-slop` lint rules. See [`tools/oxlint/anti-slop/UPSTREAM.md`](tools/oxlint/anti-slop/UPSTREAM.md).
-
-Thank you for publishing them.
 
 ## License
 
-Add your own before you publish.
+None yet. Add one before the code is published as open source.
+
+## Origin
+
+This project started from the template at https://github.com/patryksztuczka/boberstack, commit [`08add6b27d9a781ebc3682551b179895464ca9bf`](https://github.com/patryksztuczka/boberstack/tree/08add6b27d9a781ebc3682551b179895464ca9bf), on 2026-12-04.
+
+Setup cut the desktop app, the mobile app, the RPC transport, i18n, the welcome page and the beaver, and the container host; the Cloudflare Worker is the only host. It kept the todos example until the Meetings context replaces it, because MCP serves only Todos today. To cut a part later or bring one back, read its section in the template's [keep-or-cut skill](https://github.com/patryksztuczka/boberstack/blob/08add6b27d9a781ebc3682551b179895464ca9bf/.agents/skills/keep-or-cut/SKILL.md): it lists every file and line the part touches. To bring a part back, copy those from the template, then compare with the template's latest `master` for newer versions.

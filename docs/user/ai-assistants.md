@@ -1,6 +1,6 @@
 # Connecting an AI assistant
 
-You can let an AI assistant that supports MCP, such as Claude or Cursor, read and change your todos for you.
+meeting-assistant is used through an AI assistant that supports MCP, such as Claude or Cursor. For now the assistant can read and change your todos; meeting transcripts come later.
 
 ## Connect
 
