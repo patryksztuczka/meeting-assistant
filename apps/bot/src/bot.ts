@@ -301,7 +301,7 @@ export const runBot = Effect.fn("Bot.run")(function* (run: BotRun) {
         Effect.gen(function* () {
           yield* Effect.logInfo("Not admitted", { reason: error.reason });
           yield* meeting.leave.pipe(Effect.ignore);
-          yield* reporter.finish(BotReport.cases.NotAdmitted.make({}));
+          yield* reporter.finish(BotReport.cases.NotAdmitted.make({ reason: error.reason }));
         }),
       JoinFailedError: (error) =>
         failWith(error.reason, error.detail).pipe(Effect.andThen(Effect.fail(error))),

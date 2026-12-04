@@ -62,6 +62,7 @@ export const HistoryReason = Schema.Literals([
   "record_limit",
   "stop_requested",
   "lobby_timeout",
+  "denied",
   "join_failed",
   "restart_limit",
   "empty_recording",

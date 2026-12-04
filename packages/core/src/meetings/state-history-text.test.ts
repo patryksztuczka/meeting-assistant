@@ -24,6 +24,13 @@ describe("historyText", () => {
     );
   });
 
+  it("says someone refused the Notetaker when it was denied", () => {
+    assert.strictEqual(
+      historyText(entry("not_admitted", "denied"), rules),
+      "Someone in the meeting refused to let the Notetaker in.",
+    );
+  });
+
   it("writes hours and minutes of the Organization's limits", () => {
     assert.strictEqual(
       historyText(entry("not_admitted", "lobby_timeout"), {

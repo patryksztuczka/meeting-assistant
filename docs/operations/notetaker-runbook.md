@@ -10,6 +10,7 @@ Read the Meeting's State history: ask the assistant what happened to the meeting
 | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | "The Notetaker could not join the meeting: ..." for every meeting on a Platform                                                        | a pre-join step: the browser launcher, the name field or the join button                              |
 | "Nobody let the Notetaker in within 30 min." although people say they admitted it                                                      | the Bot does not see that it was let in: the Lobby phrases or the leave button                        |
+| "Someone in the meeting refused to let the Notetaker in." although nobody did                                                          | the denied phrases match text the Platform shows for something else                                   |
 | "The Notetaker left because the meeting ended." or "...everyone else had left." minutes after it was let in, with people still talking | the Leave rules read the page wrong: the "meeting ended" or "alone" phrases, or the participant count |
 | a Transcript where every line has an unnamed Speaker                                                                                   | the speaking selectors behind the Speaker Timeline                                                    |
 
@@ -25,7 +26,7 @@ The Bot writes one JSON line per event to standard output, each annotated with t
 | `Recording`                            | it saw that it was let in and started recording                                                                |
 | `Leaving` with `reason`                | why it left: `alone`, `meeting_ended`, `record_until`, `stop_signal` or `removed`                              |
 | `Bot failed` with `reason`             | why it gave up, see below                                                                                      |
-| `Not admitted` with `reason`           | `denied` or `lobby_timeout`                                                                                    |
+| `Not admitted` with `reason`           | `denied`, `no_one_responded` (Google Meet stopped asking) or `lobby_timeout`                                   |
 | `Click failed`, `Chat input not found` | a selector found nothing clickable; the Bot goes on                                                            |
 
 The `reason` of `Bot failed`:

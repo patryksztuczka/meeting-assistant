@@ -33,6 +33,8 @@ const AUDIBLE_DB = -40;
 
 const MEETING_ENDS_AFTER_SECONDS = 15;
 
+const DENIED_AFTER_SECONDS = 3;
+
 const ReceiverEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("listening"), port: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("refused"), url: Schema.String }),
@@ -144,6 +146,9 @@ const isChunk =
 
 const isLeft = (event: ReceiverEvent): event is Extract<ReceiverEvent, { kind: "report" }> =>
   isKind("report")(event) && Predicate.isTagged(event.report, "Left");
+
+const isNotAdmitted = (event: ReceiverEvent): event is Extract<ReceiverEvent, { kind: "report" }> =>
+  isKind("report")(event) && Predicate.isTagged(event.report, "NotAdmitted");
 
 const MEAN_VOLUME = /^(?<file>\S+) mean_volume: (?<db>-?\d+(?:\.\d+)?) dB$/gmu;
 
@@ -332,6 +337,22 @@ layer(ImageBuilt, { excludeTestServices: true })("the Bot image in the fake meet
 
       const left = yield* receiver.waitFor(isLeft);
       assert.deepStrictEqual(left.report, BotReport.cases.Left.make({ reason: "meeting_ended" }));
+    }),
+  );
+
+  it.effect("reports a denial when someone in the meeting refuses it", () =>
+    Effect.gen(function* () {
+      const { bot, receiver } = yield* runBot({
+        fakeMeetingUrl: `file:///fake/fake-meeting.html?deny=${DENIED_AFTER_SECONDS}`,
+      });
+
+      assert.strictEqual(yield* bot.exitCode, 0, "the Bot did not exit cleanly after the denial");
+
+      const notAdmitted = yield* receiver.waitFor(isNotAdmitted);
+      assert.deepStrictEqual(
+        notAdmitted.report,
+        BotReport.cases.NotAdmitted.make({ reason: "denied" }),
+      );
     }),
   );
 

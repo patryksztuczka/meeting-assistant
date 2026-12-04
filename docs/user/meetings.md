@@ -29,7 +29,7 @@ The Notetaker joins as a guest, under its Owner's name: "Alice Smith Notetaker" 
 
 If its connection drops, it rejoins on its own and may wait in the lobby again. An Admin can change the name template, the Lobby timeout and the times above for everyone ([Running your Organization](organization.md#change-the-organization-policy)).
 
-If nobody lets it in within the Lobby timeout, or someone refuses it, it leaves and the meeting has no Transcript. Its history then says "Nobody let the Notetaker in within 30 min." If you still want the meeting recorded, send a Notetaker again by link while the meeting is on.
+If nobody lets it in within the Lobby timeout, it leaves and the meeting has no Transcript. Its history then says "Nobody let the Notetaker in within 30 min." If someone in the meeting refuses it, it leaves at once and the history says "Someone in the meeting refused to let the Notetaker in." If you still want the meeting recorded, send a Notetaker again by link while the meeting is on.
 
 ## Choose which meetings get a Notetaker
 

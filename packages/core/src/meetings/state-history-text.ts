@@ -90,6 +90,7 @@ const sentences: Record<HistoryReason, (entry: Entry, rules: BotSessionRules) =>
   stop_requested: () => "The Notetaker was removed from the meeting or asked to leave.",
   lobby_timeout: (_, rules) =>
     `Nobody let the Notetaker in within ${formatDuration(rules.lobbyTimeout)}.`,
+  denied: () => "Someone in the meeting refused to let the Notetaker in.",
   join_failed: ({ state, detail }) =>
     withDetail(
       state === "failed"

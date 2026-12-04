@@ -156,6 +156,35 @@ layer(ApiWithMembersTestLayer)("Meetings through the api", (it) => {
     }),
   );
 
+  it.effect("getMeeting says when someone in the meeting refused the Notetaker", () =>
+    Effect.gen(function* () {
+      const send = yield* serveApi;
+      const bots = yield* FakeBotSessions;
+
+      const sent = yield* readToolResult(
+        Meeting,
+        yield* send(toolCall(alice, "sendBot", { meetingLink: freshTeamsLink() })),
+      );
+
+      yield* bots.report(latestOf(sent).id, BotReport.cases.InLobby.make({}));
+      yield* bots.report(latestOf(sent).id, BotReport.cases.NotAdmitted.make({ reason: "denied" }));
+
+      const meeting = yield* readToolResult(
+        Meeting,
+        yield* send(toolCall(alice, "getMeeting", { id: sent.id })),
+      );
+
+      const session = latestOf(meeting);
+
+      assert.strictEqual(session.state, "not_admitted");
+      assert.strictEqual(session.history.at(-1)?.reason, "denied");
+      assert.strictEqual(
+        meeting.summary,
+        "Someone in the meeting refused to let the Notetaker in.",
+      );
+    }),
+  );
+
   it.effect("getMeeting does not show another User's Meeting", () =>
     Effect.gen(function* () {
       const send = yield* serveApi;

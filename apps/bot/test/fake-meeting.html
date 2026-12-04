@@ -55,6 +55,7 @@
       const query = new URLSearchParams(location.search);
       const lobbySeconds = Number(query.get("lobby") || 3);
       const endSeconds = query.has("end") ? Number(query.get("end")) : undefined;
+      const denySeconds = query.has("deny") ? Number(query.get("deny")) : undefined;
       const speakers = [
         { id: "p1", frequency: 440 },
         { id: "p2", frequency: 660 },
@@ -127,6 +128,13 @@
           'input[aria-label="Your name"]',
         ).value;
         show("lobby");
+        if (denySeconds !== undefined) {
+          setTimeout(() => {
+            document.body.innerHTML =
+              "<h1>You can't join this call</h1><p>Someone in the call denied your request to join</p>";
+          }, denySeconds * 1000);
+          return;
+        }
         setTimeout(() => {
           show("call");
           startCall().catch((error) => console.error("call failed", error));

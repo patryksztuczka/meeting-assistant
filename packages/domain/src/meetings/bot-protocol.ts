@@ -62,6 +62,10 @@ export const LeaveReason = Schema.Literals([
 
 export type LeaveReason = typeof LeaveReason.Type;
 
+export const NotAdmittedReason = Schema.Literals(["lobby_timeout", "no_one_responded", "denied"]);
+
+export type NotAdmittedReason = typeof NotAdmittedReason.Type;
+
 export const BotReport = Schema.TaggedUnion({
   Ready: { botVersion: Schema.String },
   Joining: {},
@@ -69,7 +73,7 @@ export const BotReport = Schema.TaggedUnion({
   Admitted: { recordingStartedAt: Schema.DateTimeUtcFromString },
   Heartbeat: { participants: Count, lastChunkSeq: Schema.NullOr(Count) },
   Left: { reason: LeaveReason },
-  NotAdmitted: {},
+  NotAdmitted: { reason: Schema.optional(NotAdmittedReason) },
   Failed: { reason: Schema.String, message: Schema.String },
 });
 

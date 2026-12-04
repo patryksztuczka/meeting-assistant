@@ -574,6 +574,20 @@ describe("step: reports", () => {
     });
   });
 
+  it("ends not_admitted as denied when someone in the meeting refused the Bot", () => {
+    assert.deepStrictEqual(
+      report("in_lobby", BotReport.cases.NotAdmitted.make({ reason: "denied" })),
+      { state: "not_admitted", reason: "denied", commands: ["KillBot"] },
+    );
+  });
+
+  it("names the Lobby timeout when the Platform stopped asking for the Bot", () => {
+    assert.strictEqual(
+      report("in_lobby", BotReport.cases.NotAdmitted.make({ reason: "no_one_responded" })).reason,
+      "lobby_timeout",
+    );
+  });
+
   it("ends failed with the Bot's message when it could not join", () => {
     const result = run({
       now: "10:03",

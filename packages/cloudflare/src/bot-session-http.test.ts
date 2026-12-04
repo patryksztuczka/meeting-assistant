@@ -139,6 +139,29 @@ describe("botSessionHttp reports", () => {
     }),
   );
 
+  it.effect("reads NotAdmitted with the Bot's reason and without one from an older Bot", () =>
+    Effect.gen(function* () {
+      const reasonOf = (message: BotSessionMessage) =>
+        BotSessionMessage.guards.BotReported(message) &&
+        BotReport.guards.NotAdmitted(message.envelope.report)
+          ? [message.envelope.report.reason]
+          : [];
+
+      const served = yield* Effect.forEach(
+        [`{"_tag":"NotAdmitted","reason":"denied"}`, `{"_tag":"NotAdmitted"}`],
+        (report) =>
+          serve(postReport(wireReport(1, report))).pipe(
+            Effect.map(({ status, messages }) => ({ status, reasons: messages.flatMap(reasonOf) })),
+          ),
+      );
+
+      assert.deepStrictEqual(served, [
+        { status: 204, reasons: ["denied"] },
+        { status: 204, reasons: [undefined] },
+      ]);
+    }),
+  );
+
   it.effect("refuses a known report with missing fields without asking the driver", () =>
     Effect.gen(function* () {
       const { status, messages } = yield* serve(postReport(wireReport(1, `{"_tag":"Admitted"}`)));

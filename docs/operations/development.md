@@ -62,7 +62,7 @@ and in `.env.local`, next to the Bootstrap Admin:
 BOT_FAKE_MEETING_URL=http://host.docker.internal:8766/fake-meeting.html?end=40
 ```
 
-Restart `pnpm dev` and send a Notetaker to any Teams or Google Meet link as the demo user. The page admits the Notetaker after 3 seconds and ends the meeting 40 seconds later (`?lobby=` and `?end=`, [`apps/bot/README.md`](../../apps/bot/README.md)), and the Meeting goes `starting`, `recording`, then `done` with "The Transcript is ready." `docker ps -a --filter name=BotSessionObject-` lists the Bot containers and `docker logs` shows what each did. This was tried with Docker Desktop on macOS, where `host.docker.internal` reaches the host. Elsewhere, use an address of the host that containers can reach.
+Restart `pnpm dev` and send a Notetaker to any Teams or Google Meet link as the demo user. The page admits the Notetaker after 3 seconds and ends the meeting 40 seconds later (`?lobby=` and `?end=`, [`apps/bot/README.md`](../../apps/bot/README.md)), and the Meeting goes `starting`, `recording`, then `done` with "The Transcript is ready." `docker ps -a --filter name=BotSessionObject-` lists the Bot containers and `docker logs` shows what each did. With `?deny=3` instead, the page turns the Notetaker away from the Lobby and the Meeting ends `not_admitted` with "Someone in the meeting refused to let the Notetaker in." This was tried with Docker Desktop on macOS, where `host.docker.internal` reaches the host. Elsewhere, use an address of the host that containers can reach.
 
 Remove the variable afterwards, or every Notetaker you send keeps going to the fake page.
 

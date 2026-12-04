@@ -7,7 +7,10 @@ import {
   BotReport,
   BotReportEnvelope,
 } from "@meeting-assistant/domain/meetings/bot-protocol";
-import type { LeaveReason } from "@meeting-assistant/domain/meetings/bot-protocol";
+import type {
+  LeaveReason,
+  NotAdmittedReason,
+} from "@meeting-assistant/domain/meetings/bot-protocol";
 import type { BotSessionState, HistoryReason } from "@meeting-assistant/domain/meetings/meeting";
 import { DateTime, Duration, Option, Schema } from "effect";
 
@@ -286,6 +289,9 @@ const leftReason = (reason: LeaveReason, memory: DriverMemory): HistoryReason =>
   }
 };
 
+const notAdmittedReason = (reason: NotAdmittedReason | undefined): HistoryReason =>
+  reason === "denied" ? "denied" : "lobby_timeout";
+
 const cancel = ({ session, memory, observed }: StepInput): Decision => {
   if (!isCancellable(session.state)) {
     return keep(memory);
@@ -348,13 +354,15 @@ const onReport = ({ session, memory, observed }: StepInput, report: BotReport): 
         ? moveTo("not_admitted", leftReason(reason, memory), memory, { endedAt: now })
         : keep(memory);
     },
-    NotAdmitted: () => {
+    NotAdmitted: ({ reason }) => {
+      const why = notAdmittedReason(reason);
+
       if (waitingToJoin) {
-        return moveTo("not_admitted", "lobby_timeout", memory, { endedAt: now });
+        return moveTo("not_admitted", why, memory, { endedAt: now });
       }
 
       return rejoining
-        ? moveTo("processing", "lobby_timeout", memory, { recordingEndedAt: now })
+        ? moveTo("processing", why, memory, { recordingEndedAt: now })
         : keep(memory);
     },
     Failed: ({ message }) => {

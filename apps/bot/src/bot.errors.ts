@@ -1,3 +1,4 @@
+import { NotAdmittedReason } from "@meeting-assistant/domain/meetings/bot-protocol";
 import { Schema } from "effect";
 
 export class PageActionError extends Schema.TaggedError<
@@ -37,4 +38,4 @@ export class DeliveryFailedError extends Schema.TaggedError<
 export class NotAdmittedError extends Schema.TaggedError<
   NotAdmittedError,
   { readonly brand: unique symbol }
->()("NotAdmittedError", { reason: Schema.String }) {}
+>()("NotAdmittedError", { reason: NotAdmittedReason }) {}

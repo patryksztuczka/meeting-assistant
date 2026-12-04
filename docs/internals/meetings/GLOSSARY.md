@@ -64,6 +64,10 @@ _Avoid_: Waiting room, pre-join screen
 Let in from the Lobby by someone in the meeting.
 _Avoid_: Accepted, approved, let through
 
+**Denied**:
+Refused entry from the Lobby by someone in the meeting, as opposed to never Admitted before the Lobby timeout. The Platform tells the Guest, and the Bot Session ends not admitted.
+_Avoid_: Rejected, declined, kicked out
+
 ### Bot Sessions
 
 **Bot Session**:
@@ -75,7 +79,7 @@ Where a Bot Session is: `scheduled`, `starting`, `in_lobby`, `recording`, `proce
 _Avoid_: Status, phase, stage, step
 
 **Not admitted**:
-The ending of a Bot Session whose Notetaker waited out the Lobby timeout without being Admitted. The Bot worked; nobody let it in.
+The ending of a Bot Session whose Notetaker was never Admitted: it waited out the Lobby timeout, or someone in the meeting Denied it. The Bot worked; nobody let it in. Its State history says which.
 _Avoid_: Rejected, timed out, failed
 
 **Failed**:

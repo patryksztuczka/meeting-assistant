@@ -26,7 +26,7 @@ The receiver writes everything to `.scratch/bot-live/<start time>/`: `reports.js
 docker run --rm --entrypoint bash -v "$PWD/.scratch/bot-live:/in:ro" meeting-assistant-bot:dev -c 'for f in /in/*/attempt-1/chunks/*.ogg; do echo "$f $(ffmpeg -nostdin -i "$f" -af volumedetect -f null - 2>&1 | grep -o "mean_volume: .*")"; done'
 ```
 
-`--fake` runs the same image against `test/fake-meeting.html` instead of a real link. The page reads two query parameters: `?lobby=<seconds>` is how long the Notetaker waits in the Lobby (3 by default), and `?end=<seconds>` ends the meeting that many seconds after the Notetaker is let in, so the Bot leaves on its own without a `SIGTERM`. For a local end-to-end run through the api, add `?end=<seconds>` to `BOT_FAKE_MEETING_URL`.
+`--fake` runs the same image against `test/fake-meeting.html` instead of a real link. The page reads three query parameters: `?lobby=<seconds>` is how long the Notetaker waits in the Lobby (3 by default), `?end=<seconds>` ends the meeting that many seconds after the Notetaker is let in, so the Bot leaves on its own without a `SIGTERM`, and `?deny=<seconds>` shows Google Meet's denial that many seconds into the Lobby instead of letting the Notetaker in. For a local end-to-end run through the api, add `?end=<seconds>` to `BOT_FAKE_MEETING_URL`.
 
 ## Tests
 

@@ -1,3 +1,4 @@
+import { NotAdmittedReason } from "@meeting-assistant/domain/meetings/bot-protocol";
 import { Duration, Effect, Option, Schedule, Schema } from "effect";
 import type { Locator, Page } from "playwright";
 
@@ -11,7 +12,7 @@ export const LobbyStatus = Schema.TaggedUnion({
   Waiting: {},
   InLobby: {},
   Admitted: {},
-  Denied: { reason: Schema.String },
+  Denied: { reason: NotAdmittedReason },
   Refused: { detail: Schema.String },
 });
 
