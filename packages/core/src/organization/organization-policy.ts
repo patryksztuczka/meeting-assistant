@@ -1,4 +1,5 @@
 import { OrganizationPolicy } from "@meeting-assistant/domain/organization/organization";
+import type { OrganizationPolicyChange } from "@meeting-assistant/domain/organization/organization";
 import { Duration, Schema } from "effect";
 
 export class LeaveRules extends Schema.Class<LeaveRules, { readonly brand: unique symbol }>(
@@ -16,6 +17,21 @@ export const defaultOrganizationPolicy = new OrganizationPolicy({
   recordLimitMinutes: 240,
   retentionDays: 365,
 });
+
+export const changePolicy = (
+  current: OrganizationPolicy,
+  change: OrganizationPolicyChange,
+): OrganizationPolicy =>
+  new OrganizationPolicy({
+    defaultBotPolicy: change.defaultBotPolicy ?? current.defaultBotPolicy,
+    notetakerNameTemplate: change.notetakerNameTemplate ?? current.notetakerNameTemplate,
+    lobbyTimeoutMinutes: change.lobbyTimeoutMinutes ?? current.lobbyTimeoutMinutes,
+    aloneLimitMinutes: change.aloneLimitMinutes ?? current.aloneLimitMinutes,
+    recordLimitMinutes: change.recordLimitMinutes ?? current.recordLimitMinutes,
+    retentionDays: change.retentionDays ?? current.retentionDays,
+  });
+
+export const samePolicy = Schema.toEquivalence(OrganizationPolicy);
 
 export const lobbyTimeoutOf = (policy: OrganizationPolicy): Duration.Duration =>
   Duration.minutes(policy.lobbyTimeoutMinutes);
