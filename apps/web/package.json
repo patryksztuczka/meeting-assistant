@@ -13,7 +13,6 @@
     "@effect/atom-react": "catalog:",
     "@fontsource-variable/archivo": "5.3.0",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
-    "@hookform/resolvers": "6.0.2",
     "@meeting-assistant/client-runtime": "workspace:*",
     "@meeting-assistant/domain": "workspace:*",
     "@meeting-assistant/ui": "workspace:*",
@@ -22,7 +21,6 @@
     "lucide-react": "1.64.0",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-hook-form": "7.91.0",
     "react-router": "8.5.1"
   },
   "devDependencies": {
