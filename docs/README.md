@@ -8,6 +8,7 @@ Find what you need by who you are.
 - [Todos](user/todos.md)
 - [Connecting an AI assistant](user/ai-assistants.md)
 - [Notetakers and Transcripts](user/meetings.md)
+- [Running your Organization](user/organization.md): connecting Microsoft 365, the Organization Policy, Admins and Bot Policies
 
 ## I run or deploy it
 
@@ -15,6 +16,8 @@ The [README](../README.md) has the quickstart. The runbooks:
 
 - [Local development](operations/development.md): the dev stack, ports, mail, environment variables, social sign-in
 - [Deploy](operations/deploy.md): Alchemy, the Cloudflare Worker, the database and the mail transport
+- [Register the Entra app](operations/entra-app.md): Microsoft sign-in, Admin Consent and calendar access
+- [Graph change notifications](operations/graph-webhooks.md): the public origin, the webhook routes, `clientState`, subscription upkeep and how to see what is subscribed
 - [CI](operations/ci.md): the stages and what each one checks
 
 ## I work on this repository
