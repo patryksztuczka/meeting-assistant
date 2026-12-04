@@ -9,7 +9,7 @@ import {
   SyncServicesLayer,
 } from "@meeting-assistant/api/app";
 import { SyncJob, handleRecordingStopped, handleSyncJob } from "@meeting-assistant/api/queues";
-import { Auth } from "@meeting-assistant/auth";
+import { Auth, BetterAuthUserAccounts } from "@meeting-assistant/auth";
 import { layerWorkerLoader } from "@meeting-assistant/capability/code-mode";
 import type { WorkerLoaderBinding } from "@meeting-assistant/capability/code-mode";
 import {
@@ -22,11 +22,7 @@ import {
 } from "@meeting-assistant/cloudflare";
 import { CalendarSyncService } from "@meeting-assistant/core/calendar";
 import { MeetingsService, RecordingStopped } from "@meeting-assistant/core/meetings";
-import {
-  ConnectionService,
-  UserAccounts,
-  UserAccountsUnavailableError,
-} from "@meeting-assistant/core/organization";
+import { ConnectionService } from "@meeting-assistant/core/organization";
 import { TranscriptionService } from "@meeting-assistant/core/transcripts";
 import { TranscriptRepositoryLayer } from "@meeting-assistant/database";
 import { FakeSpeechToText } from "@meeting-assistant/speech-to-text";
@@ -50,15 +46,6 @@ const FAR_RECONCILIATION_CRON = "7 * * * *";
 const DIRECTORY_SYNC_CRON = "23 3 * * *";
 
 const SYNC_JOB_CONCURRENCY = 4;
-
-const UserAccountsUnavailableLayer = Layer.succeed(UserAccounts, {
-  ensureMicrosoftUser: () =>
-    Effect.fail(
-      new UserAccountsUnavailableError({
-        cause: "No UserAccounts adapter is wired yet, so Directory sync cannot create Users",
-      }),
-    ),
-});
 
 const logCronFailure = (cron: string) =>
   Effect.catchCause((cause) => Effect.logError("Cron run failed", { cron, cause }));
@@ -99,6 +86,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
     yield* Cloudflare.WorkerLoader(CODE_SANDBOX);
 
     const environment = yield* Cloudflare.WorkerEnvironment;
+    const auth = yield* Auth;
 
     // SAFETY: `Cloudflare.WorkerLoader(CODE_SANDBOX)` above declares this binding; Alchemy types the Worker environment as a dictionary it fills in at runtime.
     const { [CODE_SANDBOX]: loader } = environment as Readonly<
@@ -112,7 +100,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
       QueueSyncJobs.layer(syncJobsProducer),
       WebCrypto.layer,
       MicrosoftLayer,
-      UserAccountsUnavailableLayer,
+      BetterAuthUserAccounts.layer.pipe(Layer.provide(Layer.succeed(Auth, auth))),
     );
 
     const layerServices = SyncServicesLayer.pipe(

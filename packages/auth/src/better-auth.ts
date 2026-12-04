@@ -18,10 +18,10 @@ import type { AccessTokenError } from "./access-token.errors.ts";
 import { AuthSettings } from "./auth-settings.ts";
 import type { MicrosoftSignInSettings } from "./auth-settings.ts";
 import { DEV_SIGN_IN_METHOD, devSignIn } from "./dev-sign-in.ts";
+import { DIRECTORY_SYNC_METHOD, directoryUsers } from "./directory-users.ts";
+import type { DirectoryUser } from "./directory-users.ts";
 import { checkSignIn, SignInSource } from "./microsoft-claims.ts";
 import { SignInRefusedError } from "./sign-in.errors.ts";
-
-const DIRECTORY_SYNC_METHOD = "directory";
 
 const PASSWORD_PATHS = [
   "/sign-in/email",
@@ -119,6 +119,7 @@ const makeAuth = Effect.gen(function* () {
     plugins: [
       ...Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),
       ...(settings.devSignIn ? [devSignIn()] : []),
+      directoryUsers(),
     ],
     user: { modelName: "users", validateUserInfo },
     session: { modelName: "sessions" },
@@ -188,9 +189,18 @@ const makeAuth = Effect.gen(function* () {
     accessTokenUserOf: accessTokenUserOf(resource),
   }));
 
+  const ensureDirectoryUser = Effect.fn("Auth.ensureDirectoryUser")(function* (
+    person: DirectoryUser,
+  ) {
+    const { userId } = yield* betterAuth.api.ensureDirectoryUser({ body: person });
+
+    return userId;
+  }, Effect.provide(RuntimeContext.phantom));
+
   return {
     handle: betterAuth.fetch.pipe(Effect.provide(RuntimeContext.phantom)),
     mcpResourceServer,
+    ensureDirectoryUser,
     sessionOf: (headers: Headers.Headers) =>
       betterAuth
         .getSession(new globalThis.Headers(Object.entries(headers)))

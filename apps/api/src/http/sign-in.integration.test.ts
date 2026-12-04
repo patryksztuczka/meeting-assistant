@@ -2,11 +2,15 @@ import { Postgres } from "@alchemy.run/better-auth/Postgres";
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { PgClient } from "@effect/sql-pg";
 import { assert, describe, layer } from "@effect/vitest";
-import { Auth, AuthSettings } from "@meeting-assistant/auth";
-import { sqlFileMigrations } from "@meeting-assistant/database";
+import { Auth, AuthSettings, BetterAuthUserAccounts } from "@meeting-assistant/auth";
+import { DirectorySync, OrganizationStore } from "@meeting-assistant/core/organization";
+import type { DirectorySyncApi } from "@meeting-assistant/core/organization";
+import { OrganizationRepositoryLayer, sqlFileMigrations } from "@meeting-assistant/database";
 import { UserId } from "@meeting-assistant/domain/identity/user";
+import { FakeMicrosoft365 } from "@meeting-assistant/microsoft-graph/testing";
+import type { FakeMicrosoft365Api } from "@meeting-assistant/microsoft-graph/testing";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
+import { Context, DateTime, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { Scope } from "effect";
 import {
   HttpEffect,
@@ -15,7 +19,7 @@ import {
   HttpServerResponse,
   UrlParams,
 } from "effect/http";
-import { Migrator } from "effect/sql";
+import { Migrator, SqlClient } from "effect/sql";
 
 const ORIGIN = "http://localhost:23500";
 
@@ -34,10 +38,20 @@ interface Answer {
 
 type Send = (request: globalThis.Request) => Effect.Effect<Answer>;
 
-class Deployments extends Context.Service<
-  Deployments,
-  { readonly production: Send; readonly local: Send }
->()("meeting-assistant/api/http/sign-in.integration.test/Deployments") {}
+interface DeploymentsApi {
+  readonly production: Send;
+  readonly local: Send;
+  readonly microsoft: FakeMicrosoft365Api;
+  readonly directorySync: DirectorySyncApi["run"];
+  readonly members: Effect.Effect<
+    ReadonlyArray<{ readonly userId: UserId; readonly email: string }>
+  >;
+  readonly userEmails: Effect.Effect<ReadonlyArray<string>>;
+}
+
+class Deployments extends Context.Service<Deployments, DeploymentsApi>()(
+  "meeting-assistant/api/http/sign-in.integration.test/Deployments",
+) {}
 
 const startPostgres = Effect.acquireRelease(
   Effect.promise(() => new PostgreSqlContainer(POSTGRES_IMAGE).start()),
@@ -63,51 +77,83 @@ const MicrosoftTokenEndpoint = HttpServer.serve(
   }),
 ).pipe(Layer.provideMerge(NodeHttpServer.layerTest));
 
-const serve = (url: string, authority: URL, devSignIn: boolean) =>
-  Effect.gen(function* () {
-    const auth = yield* Auth;
-    const context = yield* Effect.context<never>();
+const authOver = (url: string, authority: URL, devSignIn: boolean) =>
+  Auth.layer.pipe(
+    Layer.provide(Postgres(url, { migrate: false })),
+    Layer.provide(
+      AuthSettings.layer({
+        baseUrl: Option.some(new URL(ORIGIN)),
+        trustedOrigins: [],
+        microsoft: Option.some({
+          tenantId: TENANT,
+          clientId: "meeting-assistant-test",
+          clientSecret: Redacted.make("microsoft-client-secret"),
+          authority,
+        }),
+        devSignIn,
+        secret: Option.some(Redacted.make("sign-in-integration-test-secret-0123456789")),
+      }),
+    ),
+  );
 
-    const handler = HttpEffect.toWebHandlerWith<
-      never,
-      HttpServerRequest.HttpServerRequest | Scope.Scope
-    >(context)(auth.handle);
+const serve = Effect.gen(function* () {
+  const auth = yield* Auth;
+  const context = yield* Effect.context<never>();
 
-    return (request: globalThis.Request) =>
-      Effect.promise(async (): Promise<Answer> => {
-        const response = await handler(request);
+  const handler = HttpEffect.toWebHandlerWith<
+    never,
+    HttpServerRequest.HttpServerRequest | Scope.Scope
+  >(context)(auth.handle);
 
-        return {
-          status: response.status,
-          location: response.headers.get("location") ?? "",
-          cookie: response.headers
-            .getSetCookie()
-            .map((cookie) => cookie.split(";")[0])
-            .join("; "),
-          body: await response.text(),
-        };
-      });
+  return (request: globalThis.Request) =>
+    Effect.promise(async (): Promise<Answer> => {
+      const response = await handler(request);
+
+      return {
+        status: response.status,
+        location: response.headers.get("location") ?? "",
+        cookie: response.headers
+          .getSetCookie()
+          .map((cookie) => cookie.split(";")[0])
+          .join("; "),
+        body: await response.text(),
+      };
+    });
+});
+
+const directoryOver = Effect.fnUntraced(function* (url: string, authority: URL) {
+  return yield* Effect.gen(function* () {
+    const sync = yield* DirectorySync;
+    const store = yield* OrganizationStore;
+    const sql = yield* SqlClient.SqlClient;
+
+    yield* store.saveConnection({ connectedAt: yield* DateTime.now, connectedBy: Option.none() });
+
+    return {
+      directorySync: sync.run,
+      members: Effect.map(store.load, ({ members }) =>
+        members.map(({ userId, email }) => ({ userId, email })),
+      ),
+      userEmails: sql<{ readonly email: string }>`
+        select "email" from "users" order by "email"
+      `.pipe(
+        Effect.map((rows) => rows.map((row) => row.email)),
+        Effect.orDie,
+      ),
+    };
   }).pipe(
     Effect.provide(
-      Auth.layer.pipe(
-        Layer.provide(Postgres(url, { migrate: false })),
-        Layer.provide(
-          AuthSettings.layer({
-            baseUrl: Option.some(new URL(ORIGIN)),
-            trustedOrigins: [],
-            microsoft: Option.some({
-              tenantId: TENANT,
-              clientId: "meeting-assistant-test",
-              clientSecret: Redacted.make("microsoft-client-secret"),
-              authority,
-            }),
-            devSignIn,
-            secret: Option.some(Redacted.make("sign-in-integration-test-secret-0123456789")),
-          }),
+      yield* Layer.build(
+        DirectorySync.layer({ bootstrapAdminEmail: Option.none() }).pipe(
+          Layer.provideMerge(OrganizationRepositoryLayer),
+          Layer.provide(BetterAuthUserAccounts.layer),
+          Layer.provide(authOver(url, authority, false)),
+          Layer.provideMerge(PgClient.layer({ url: Redacted.make(url) })),
         ),
       ),
     ),
   );
+});
 
 const DeploymentsLayer = Layer.effect(
   Deployments,
@@ -120,11 +166,16 @@ const DeploymentsLayer = Layer.effect(
     const authority = new URL(HttpServer.formatAddress((yield* HttpServer.HttpServer).address));
 
     return {
-      production: yield* serve(url, authority, false),
-      local: yield* serve(url, authority, true),
+      production: yield* serve.pipe(Effect.provide(authOver(url, authority, false))),
+      local: yield* serve.pipe(Effect.provide(authOver(url, authority, true))),
+      microsoft: yield* FakeMicrosoft365,
+      ...(yield* directoryOver(url, authority)),
     };
   }),
-).pipe(Layer.provide(MicrosoftTokenEndpoint));
+).pipe(
+  Layer.provide(MicrosoftTokenEndpoint),
+  Layer.provide(FakeMicrosoft365.layer({ tenantId: TENANT })),
+);
 
 interface IdTokenClaims {
   readonly aud: string;
@@ -321,6 +372,107 @@ describe("Sign-in", () => {
 
         assert.strictEqual(signedIn.status, 200);
         assert.strictEqual(user?.user.email, "demo@example.com");
+      }),
+    );
+  });
+});
+
+describe("Directory sync and Microsoft sign-in", () => {
+  layer(DeploymentsLayer)((it) => {
+    it.effect("makes a User for each Member it finds, and signs that Member in as that User", () =>
+      Effect.gen(function* () {
+        const { microsoft, directorySync, members, production } = yield* Deployments;
+
+        yield* microsoft.grantConsent();
+
+        const dora = yield* microsoft.addPerson({
+          name: "Dora Member",
+          email: "dora@contoso.example",
+        });
+
+        yield* directorySync;
+
+        const synced = (yield* members).find((member) => member.email === dora.email);
+
+        const signedIn = yield* signInWithMicrosoft(
+          production,
+          memberClaims(dora.objectId, dora.email),
+        );
+
+        const user = yield* sessionUser(production, signedIn.cookie);
+
+        assert.isDefined(synced);
+        assert.isNull(signedIn.refusal);
+        assert.strictEqual(user?.user.id, synced?.userId);
+      }),
+    );
+
+    it.effect("finds the User a Member made by signing in before the first Directory sync", () =>
+      Effect.gen(function* () {
+        const { microsoft, directorySync, members, production } = yield* Deployments;
+
+        yield* microsoft.grantConsent();
+
+        const eli = yield* microsoft.addPerson({
+          name: "Eli Member",
+          email: "eli@contoso.example",
+        });
+
+        const signedIn = yield* signInWithMicrosoft(
+          production,
+          memberClaims(eli.objectId, eli.email),
+        );
+
+        const user = yield* sessionUser(production, signedIn.cookie);
+
+        yield* directorySync;
+
+        const synced = (yield* members).find((member) => member.email === eli.email);
+
+        assert.strictEqual(synced?.userId, user?.user.id);
+      }),
+    );
+
+    it.effect("makes no second User when the directory is synced again", () =>
+      Effect.gen(function* () {
+        const { microsoft, directorySync, members, userEmails } = yield* Deployments;
+
+        yield* microsoft.grantConsent();
+        yield* microsoft.addPerson({ name: "Fay Member", email: "fay@contoso.example" });
+
+        yield* directorySync;
+        const first = yield* members;
+        const usersAfterFirst = yield* userEmails;
+
+        yield* directorySync;
+
+        assert.deepStrictEqual(yield* members, first);
+        assert.deepStrictEqual(yield* userEmails, usersAfterFirst);
+        assert.strictEqual(
+          usersAfterFirst.filter((email) => email === "fay@contoso.example").length,
+          1,
+        );
+      }),
+    );
+
+    it.effect("never makes a User for a guest of the tenant", () =>
+      Effect.gen(function* () {
+        const { microsoft, directorySync, userEmails } = yield* Deployments;
+
+        yield* microsoft.grantConsent();
+        yield* microsoft.addPerson({ name: "Gil Member", email: "gil@contoso.example" });
+        yield* microsoft.addPerson({
+          name: "Gus Guest",
+          email: "gus@partner.example",
+          kind: "guest",
+        });
+
+        yield* directorySync;
+
+        const emails = yield* userEmails;
+
+        assert.include(emails, "gil@contoso.example");
+        assert.notInclude(emails, "gus@partner.example");
       }),
     );
   });
