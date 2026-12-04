@@ -49,6 +49,43 @@ export class NotMeetingOwnerError extends Schema.TaggedError<
   }
 }
 
+export class NotMeetingOwnerOrAdminError extends Schema.TaggedError<
+  NotMeetingOwnerOrAdminError,
+  { readonly brand: unique symbol }
+>()(
+  "NotMeetingOwnerOrAdminError",
+  { meetingId: MeetingId, operation: Schema.String },
+  { httpApiStatus: 403 },
+) {
+  override get message(): string {
+    return `Only the Owner of this Meeting or an Admin can ${this.operation}. Ask its Owner or an Admin.`;
+  }
+}
+
+export class MeetingNotDeletableError extends Schema.TaggedError<
+  MeetingNotDeletableError,
+  { readonly brand: unique symbol }
+>()(
+  "MeetingNotDeletableError",
+  { meetingId: MeetingId, reason: Schema.Literals(["notetaker_active", "not_ended"]) },
+  { httpApiStatus: 409 },
+) {
+  override get message(): string {
+    return this.reason === "notetaker_active"
+      ? "The Notetaker is still busy with this Meeting. Call cancelBot to stop it, or wait until its Transcript is ready, then delete the Meeting."
+      : "This Meeting has not ended yet. Delete it once it is over; to keep the Notetaker away, call skipMeeting.";
+  }
+}
+
+export class MeetingDeletionIncompleteError extends Schema.TaggedError<
+  MeetingDeletionIncompleteError,
+  { readonly brand: unique symbol }
+>()("MeetingDeletionIncompleteError", { meetingId: MeetingId }, { httpApiStatus: 503 }) {
+  override get message(): string {
+    return "Deleting this Meeting stopped before it finished, and what was deleted does not come back. Call deleteMeeting again to finish.";
+  }
+}
+
 export class NoMemberWithEmailError extends Schema.TaggedError<
   NoMemberWithEmailError,
   { readonly brand: unique symbol }

@@ -4,16 +4,18 @@ import { User, UserId } from "@meeting-assistant/domain/identity/user";
 import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
 import type { BotSessionState } from "@meeting-assistant/domain/meetings/meeting";
 import type {
+  MeetingNotDeletableError,
   MeetingNotFoundError,
   MeetingNotSkippableError,
   NotMeetingOwnerError,
+  NotMeetingOwnerOrAdminError,
 } from "@meeting-assistant/domain/meetings/meeting.errors";
 import type { BotPolicy } from "@meeting-assistant/domain/organization/organization";
 import {
   NotAMemberError,
   NotAnAdminError,
 } from "@meeting-assistant/domain/organization/organization.errors";
-import { Array as Arr, DateTime, Duration, Effect, Layer, Option, Ref } from "effect";
+import { Array as Arr, DateTime, Duration, Effect, Layer, Option, Predicate, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
 import {
@@ -41,6 +43,7 @@ import type {
   BotSessionWithHistory,
   CalendarPlanState,
   CalendarPlanWrite,
+  DeletionTarget,
   MeetingRecord,
   MeetingStoreApi,
   StoredCalendarMeeting,
@@ -1285,5 +1288,96 @@ describe("MeetingsService.listMembers", () => {
         assert.strictEqual(error._tag, "NotAnAdminError");
       }),
     ),
+  );
+});
+
+describe("MeetingsService.deletable", () => {
+  const ended = (ownerId: UserId, endsAt: Option.Option<DateTime.Utc> = Option.none()) => ({
+    meetingId,
+    ownerId,
+    endsAt,
+    botSessions: [
+      { id: firstSessionId, state: "not_admitted" as const },
+      { id: secondSessionId, state: "done" as const },
+    ],
+  });
+
+  const deletion = (
+    target: DeletionTarget,
+    readers: ReadonlyArray<UserId> = [],
+  ): Partial<MeetingStoreApi> => ({
+    findDeletionTarget: (id) =>
+      Effect.succeed(id === meetingId ? Option.some(target) : Option.none()),
+    findMeeting: (reader) =>
+      Effect.succeed(readers.includes(reader) ? Option.some(meeting([])) : Option.none()),
+  });
+
+  const deletableBy = (store: Partial<MeetingStoreApi>, userId: UserId) =>
+    withPlanning({ groups: [], store: () => store }, (service) =>
+      service.deletable(userId, meetingId),
+    );
+
+  const reasonOf = (error: NotMeetingOwnerOrAdminError | MeetingNotDeletableError) =>
+    Predicate.isTagged(error, "MeetingNotDeletableError") ? error.reason : error._tag;
+
+  it.effect("gives the Owner every Bot Session of their ended Meeting", () =>
+    Effect.gen(function* () {
+      const found = yield* deletableBy(deletion(ended(ben.id)), ben.id);
+
+      assert.deepStrictEqual(
+        found,
+        Option.some({ meetingId, botSessionIds: [firstSessionId, secondSessionId] }),
+      );
+    }),
+  );
+
+  it.effect("lets an Admin delete a Meeting they cannot read", () =>
+    Effect.gen(function* () {
+      const found = yield* deletableBy(deletion(ended(ben.id)), ana.id);
+
+      assert.isTrue(Option.isSome(found));
+    }),
+  );
+
+  it.effect("refuses a Member who reads the Meeting but neither owns it nor is an Admin", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(deletableBy(deletion(ended(ana.id), [ben.id]), ben.id));
+
+      assert.strictEqual(reasonOf(error), "NotMeetingOwnerOrAdminError");
+    }),
+  );
+
+  it.effect("finds nothing for a Member without Access, a non-Member or a missing Meeting", () =>
+    Effect.gen(function* () {
+      const hidden = yield* deletableBy(deletion(ended(ana.id)), ben.id);
+      const outside = yield* deletableBy(deletion(ended(outsider.id)), outsider.id);
+
+      const missing = yield* deletableBy({ findDeletionTarget: () => Effect.succeedNone }, ana.id);
+
+      assert.deepStrictEqual([hidden, outside, missing].map(Option.isNone), [true, true, true]);
+    }),
+  );
+
+  it.effect("refuses while a Bot Session is active and before a calendar Meeting ends", () =>
+    Effect.gen(function* () {
+      const attended = yield* Effect.flip(
+        deletableBy(
+          deletion({
+            ...ended(ana.id),
+            botSessions: [{ id: secondSessionId, state: "processing" }],
+          }),
+          ana.id,
+        ),
+      );
+
+      const upcoming = yield* Effect.flip(
+        deletableBy(deletion(ended(ana.id, Option.some(at("10:30")))), ana.id),
+      );
+
+      assert.deepStrictEqual(
+        [reasonOf(attended), reasonOf(upcoming)],
+        ["notetaker_active", "not_ended"],
+      );
+    }),
   );
 });

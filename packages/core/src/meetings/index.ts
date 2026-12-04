@@ -82,7 +82,12 @@ export {
 
 export { MeetingsService } from "./meetings.service.ts";
 
-export type { BotSessionSnapshot, MeetingAccess, MeetingsServiceApi } from "./meetings.service.ts";
+export type {
+  BotSessionSnapshot,
+  DeletableMeeting,
+  MeetingAccess,
+  MeetingsServiceApi,
+} from "./meetings.service.ts";
 
 export { PreJoinCheck } from "./pre-join-check.ts";
 

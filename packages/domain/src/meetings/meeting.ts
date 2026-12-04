@@ -138,6 +138,14 @@ export class MeetingSummary extends Schema.Class<MeetingSummary, { readonly bran
   summary: Schema.String,
 }) {}
 
+export class MeetingDeletion extends Schema.Class<
+  MeetingDeletion,
+  { readonly brand: unique symbol }
+>("MeetingDeletion")({
+  id: MeetingId,
+  deleted: Schema.Boolean,
+}) {}
+
 export const MeetingRangeInput = Schema.Struct({
   from: Schema.optional(Schema.DateTimeUtcFromString),
   to: Schema.optional(Schema.DateTimeUtcFromString),

@@ -20,9 +20,11 @@ import type {
 import {
   BotNotCancellableError,
   BotSessionUnreachableError,
+  MeetingNotDeletableError,
   MeetingNotFoundError,
   NoMemberWithEmailError,
   NotMeetingOwnerError,
+  NotMeetingOwnerOrAdminError,
 } from "@meeting-assistant/domain/meetings/meeting.errors";
 import { MeetingNotSkippableError } from "@meeting-assistant/domain/meetings/meeting.errors";
 import { MemberOverview, MyBotPolicy } from "@meeting-assistant/domain/meetings/members";
@@ -43,7 +45,7 @@ import type {
 import { OrganizationService, leaveRulesOf, lobbyTimeoutOf } from "../organization/index.ts";
 import type { MemberRecord, OrganizationSnapshot } from "../organization/index.ts";
 import { BotPolicyStore } from "./bot-policy.store.ts";
-import { BotSessionMessage, isCancellable } from "./bot-session-machine.ts";
+import { BotSessionMessage, isCancellable, isEnded } from "./bot-session-machine.ts";
 import type { TranscriptionOutcome } from "./bot-session-machine.ts";
 import { BotSessionMailbox } from "./bot-session-mailbox.ts";
 import { botSessionTiming } from "./bot-session-timing.ts";
@@ -59,7 +61,13 @@ import {
 import { adHocReuseSince } from "./meeting-link.ts";
 import { meetingRange } from "./meeting-range.ts";
 import { MeetingStore } from "./meeting.store.ts";
-import type { BotSessionWithHistory, LatestBotSession, MeetingRecord } from "./meeting.store.ts";
+import type {
+  BotSessionWithHistory,
+  DeletionTarget,
+  LatestBotSession,
+  MeetingRecord,
+  MeetingRemoval,
+} from "./meeting.store.ts";
 import { MeetingPlanConflictError } from "./meetings.errors.ts";
 import type {
   BotSessionUnavailableError,
@@ -80,6 +88,11 @@ export interface BotSessionSnapshot {
 export interface MeetingAccess {
   readonly meetingId: MeetingId;
   readonly latestBotSession: Option.Option<LatestBotSession>;
+}
+
+export interface DeletableMeeting {
+  readonly meetingId: MeetingId;
+  readonly botSessionIds: ReadonlyArray<BotSessionId>;
 }
 
 export interface MeetingsServiceApi {
@@ -147,7 +160,24 @@ export interface MeetingsServiceApi {
   readonly listMembers: (
     user: User,
   ) => Effect.Effect<ReadonlyArray<MemberOverview>, NotAnAdminError>;
+  readonly deletable: (
+    userId: UserId,
+    id: MeetingId,
+  ) => Effect.Effect<
+    Option.Option<DeletableMeeting>,
+    NotMeetingOwnerOrAdminError | MeetingNotDeletableError
+  >;
+  readonly endedBefore: (
+    cutoff: DateTime.Utc,
+    limit: number,
+  ) => Effect.Effect<ReadonlyArray<DeletableMeeting>>;
+  readonly removeRecordings: (
+    meeting: DeletableMeeting,
+  ) => Effect.Effect<void, RecordingWriteError>;
+  readonly removeMeeting: (meeting: DeletableMeeting) => Effect.Effect<MeetingRemoval>;
 }
+
+const RECORDING_REMOVAL_CONCURRENCY = 4;
 
 const WAKE_CONCURRENCY = 4;
 
@@ -256,6 +286,11 @@ const calendarStatusBefore = (organization: OrganizationSnapshot): CalendarSyncS
     lastSyncedAt: null,
     detail: null,
   });
+
+const toDeletable = (target: DeletionTarget): DeletableMeeting => ({
+  meetingId: target.meetingId,
+  botSessionIds: target.botSessions.map((session) => session.id),
+});
 
 const toSummary = (record: MeetingRecord): MeetingSummary =>
   new MeetingSummary({
@@ -747,6 +782,63 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         });
       });
 
+      const deletable = Effect.fn("MeetingsService.deletable")(function* (
+        userId: UserId,
+        id: MeetingId,
+      ) {
+        const { members } = yield* organization.snapshot;
+        const caller = members.find((member) => member.userId === userId);
+        const target = caller === undefined ? Option.none() : yield* store.findDeletionTarget(id);
+
+        if (caller === undefined || Option.isNone(target)) {
+          return Option.none<DeletableMeeting>();
+        }
+
+        if (target.value.ownerId !== userId && !caller.isAdmin) {
+          if (Option.isNone(yield* store.findMeeting(userId, id))) {
+            return Option.none<DeletableMeeting>();
+          }
+
+          return yield* new NotMeetingOwnerOrAdminError({ meetingId: id, operation: "delete it" });
+        }
+
+        if (!target.value.botSessions.every((session) => isEnded(session.state))) {
+          return yield* new MeetingNotDeletableError({ meetingId: id, reason: "notetaker_active" });
+        }
+
+        const now = yield* DateTime.now;
+
+        if (Option.exists(target.value.endsAt, (endsAt) => DateTime.isGreaterThan(endsAt, now))) {
+          return yield* new MeetingNotDeletableError({ meetingId: id, reason: "not_ended" });
+        }
+
+        return Option.some(toDeletable(target.value));
+      });
+
+      const endedBefore = Effect.fn("MeetingsService.endedBefore")(function* (
+        cutoff: DateTime.Utc,
+        limit: number,
+      ) {
+        const targets = yield* store.findEndedBefore(cutoff, limit);
+
+        return targets.map(toDeletable);
+      });
+
+      const removeRecordings = Effect.fn("MeetingsService.removeRecordings")(function* (
+        meeting: DeletableMeeting,
+      ) {
+        yield* Effect.forEach(meeting.botSessionIds, archive.remove, {
+          concurrency: RECORDING_REMOVAL_CONCURRENCY,
+          discard: true,
+        });
+      });
+
+      const removeMeeting = Effect.fn("MeetingsService.removeMeeting")(function* (
+        meeting: DeletableMeeting,
+      ) {
+        return yield* store.removeMeeting(meeting.meetingId);
+      });
+
       return {
         sendBot,
         cancelBot,
@@ -766,6 +858,10 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         unshareMeeting,
         setMyBotPolicy,
         listMembers,
+        deletable,
+        endedBefore,
+        removeRecordings,
+        removeMeeting,
       };
     }),
   },

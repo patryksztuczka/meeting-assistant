@@ -6,13 +6,17 @@ import { HttpAuthentication } from "../identity/authentication.ts";
 import {
   BotNotCancellableError,
   BotSessionUnreachableError,
+  MeetingDeletionIncompleteError,
+  MeetingNotDeletableError,
   MeetingNotFoundError,
   MeetingNotSkippableError,
   NoMemberWithEmailError,
   NotMeetingOwnerError,
+  NotMeetingOwnerOrAdminError,
 } from "./meeting.errors.ts";
 import {
   Meeting,
+  MeetingDeletion,
   MeetingId,
   MeetingLink,
   MeetingRangeInput,
@@ -102,6 +106,21 @@ export const UnshareMeeting = defineContract("unshareMeeting", {
   http: { method: "DELETE", path: "/:id/shares" },
 });
 
+export const DeleteMeeting = defineContract("deleteMeeting", {
+  title: "Delete a meeting",
+  description:
+    "Permanently delete a Meeting: its recorded audio, its Transcript and everything else stored about it. There is no undo and no copy is kept, so confirm with the User before calling this. Pass the Meeting id from listMeetings. Only the Meeting's Owner or an Admin can delete it; another Member who can read it gets NotMeetingOwnerOrAdminError. Fails with MeetingNotDeletableError while its Notetaker is still scheduled, in the meeting or transcribing, or before a calendar Meeting has ended. Returns deleted false when there is no Meeting with that id the User may delete, for example because it was deleted already; calling it again changes nothing. Fails with MeetingDeletionIncompleteError when storage did not answer; call it again to finish. Meetings are also deleted on their own once the Organization's Retention period has passed since they ended.",
+  input: Schema.Struct({ id: MeetingId }),
+  output: MeetingDeletion,
+  failure: Schema.Union([
+    NotMeetingOwnerOrAdminError,
+    MeetingNotDeletableError,
+    MeetingDeletionIncompleteError,
+  ]),
+  annotations: { destructive: true, idempotent: true },
+  http: { method: "DELETE", path: "/:id" },
+});
+
 export const MeetingsContracts = [
   SendBot,
   CancelBot,
@@ -110,6 +129,7 @@ export const MeetingsContracts = [
   SkipMeeting,
   ShareMeeting,
   UnshareMeeting,
+  DeleteMeeting,
 ] as const;
 
 export class MeetingsHttpApi extends toHttpApiGroup("meetings", MeetingsContracts)

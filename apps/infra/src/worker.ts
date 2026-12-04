@@ -88,6 +88,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
       SQL.PostgresLayer({ url: hyperdrive.connectionString }),
       DurableObjectMailbox.layer(botSessions),
       R2RecordingArchive.layer(recordings),
+      R2SpeechToTextArchive.layer(recordings),
       QueueSyncJobs.layer(syncJobsProducer),
       WebCrypto.layer,
       MicrosoftLayer,
@@ -103,7 +104,6 @@ export default class Api extends Cloudflare.Worker<Api>()(
       Layer.provide(layerServices),
       Layer.provide(TranscriptRepositoryLayer),
       Layer.provide(SpeechToTextLayer),
-      Layer.provide(R2SpeechToTextArchive.layer(recordings)),
       Layer.provide(layerInfrastructure),
     );
 

@@ -4,7 +4,7 @@ import { CalendarSyncService } from "@meeting-assistant/core/calendar";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { ConnectionService, OrganizationService } from "@meeting-assistant/core/organization";
 import { TodosService } from "@meeting-assistant/core/todos";
-import { TranscriptsService } from "@meeting-assistant/core/transcripts";
+import { DeletionService, TranscriptsService } from "@meeting-assistant/core/transcripts";
 import { Cause, Effect, Layer, Logger, Option } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
@@ -31,6 +31,7 @@ const serve = (sessionOf: typeof Auth.Service.sessionOf, logged: Array<LoggedErr
         Layer.provide(Layer.mock(TodosService)({ list: () => Effect.succeed([]) })),
         Layer.provide(Layer.mock(MeetingsService)({})),
         Layer.provide(Layer.mock(TranscriptsService)({})),
+        Layer.provide(Layer.mock(DeletionService)({})),
         Layer.provide(Layer.mock(OrganizationService)({})),
         Layer.provide(Layer.mock(ConnectionService)({})),
         Layer.provide(Layer.mock(CalendarSyncService)({})),

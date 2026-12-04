@@ -1,3 +1,7 @@
+export { DeletionService } from "./deletion.service.ts";
+
+export type { DeletionServiceApi } from "./deletion.service.ts";
+
 export { SpeechToTextArchive } from "./speech-to-text-archive.ts";
 
 export type { SpeechToTextArchiveApi } from "./speech-to-text-archive.ts";

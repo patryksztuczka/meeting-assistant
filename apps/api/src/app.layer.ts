@@ -8,7 +8,7 @@ import {
   OrganizationService,
 } from "@meeting-assistant/core/organization";
 import { TodosService } from "@meeting-assistant/core/todos";
-import { TranscriptsService } from "@meeting-assistant/core/transcripts";
+import { DeletionService, TranscriptsService } from "@meeting-assistant/core/transcripts";
 import {
   BotPolicyRepositoryLayer,
   CalendarRepositoryLayer,
@@ -60,6 +60,7 @@ export const SyncServicesLayer = Layer.unwrap(
       ConnectionService.layer(settings),
       DirectorySync.layer(settings),
       CalendarSyncService.layer(settings),
+      DeletionService.layer,
     ).pipe(Layer.provideMerge(MeetingsLayer), Layer.provide(RepositoriesLayer)),
   ),
 );

@@ -36,6 +36,9 @@ export const samePolicy = Schema.toEquivalence(OrganizationPolicy);
 export const lobbyTimeoutOf = (policy: OrganizationPolicy): Duration.Duration =>
   Duration.minutes(policy.lobbyTimeoutMinutes);
 
+export const retentionPeriodOf = (policy: OrganizationPolicy): Duration.Duration =>
+  Duration.days(policy.retentionDays);
+
 export const leaveRulesOf = (policy: OrganizationPolicy): LeaveRules =>
   new LeaveRules({
     aloneLimit: Duration.minutes(policy.aloneLimitMinutes),

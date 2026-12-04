@@ -1,8 +1,10 @@
 import { implement } from "@meeting-assistant/capability";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
+import { DeletionService } from "@meeting-assistant/core/transcripts";
 import { CurrentUser } from "@meeting-assistant/domain/identity/current-user";
 import {
   CancelBot,
+  DeleteMeeting,
   GetMeeting,
   ListMeetings,
   SendBot,
@@ -67,6 +69,14 @@ export const MeetingsCapabilities = [
       const meetings = yield* MeetingsService;
 
       return yield* meetings.unshareMeeting(user.id, id, memberEmail);
+    }),
+  ),
+  implement(DeleteMeeting, ({ id }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const deletion = yield* DeletionService;
+
+      return yield* deletion.deleteMeeting(user.id, id);
     }),
   ),
 ] as const;

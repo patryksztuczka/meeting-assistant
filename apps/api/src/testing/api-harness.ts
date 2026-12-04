@@ -11,7 +11,11 @@ import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
 import { CalendarService } from "@meeting-assistant/core/calendar";
 import { MeetingsService, PreJoinCheck } from "@meeting-assistant/core/meetings";
 import { OrganizationService } from "@meeting-assistant/core/organization";
-import { SpeechToText, TranscriptionService } from "@meeting-assistant/core/transcripts";
+import {
+  DeletionService,
+  SpeechToText,
+  TranscriptionService,
+} from "@meeting-assistant/core/transcripts";
 import {
   BotPolicyRepositoryLayer,
   CalendarRepositoryLayer,
@@ -168,7 +172,7 @@ const MeetingsTestLayer = MeetingsService.layer.pipe(
   ]),
 );
 
-const TranscriptsTestLayer = TranscriptionService.layer.pipe(
+const TranscriptsTestLayer = Layer.mergeAll(TranscriptionService.layer, DeletionService.layer).pipe(
   Layer.provideMerge(MeetingsTestLayer),
   Layer.provide([SpeechToTextLayer, TranscriptRepositoryLayer]),
 );

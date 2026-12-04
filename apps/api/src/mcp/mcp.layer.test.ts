@@ -5,7 +5,7 @@ import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { ConnectionService, OrganizationService } from "@meeting-assistant/core/organization";
 import { TodosService } from "@meeting-assistant/core/todos";
-import { TranscriptsService } from "@meeting-assistant/core/transcripts";
+import { DeletionService, TranscriptsService } from "@meeting-assistant/core/transcripts";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
 import { Todo, TodoId, TodoTitle } from "@meeting-assistant/domain/todos/todo";
 import { TodoNotFoundError } from "@meeting-assistant/domain/todos/todo.errors";
@@ -58,6 +58,7 @@ const serve = (auth: Layer.Layer<Auth>) =>
         Layer.provide(TodosServiceFake),
         Layer.provide(Layer.mock(MeetingsService)({})),
         Layer.provide(Layer.mock(TranscriptsService)({})),
+        Layer.provide(Layer.mock(DeletionService)({})),
         Layer.provide(Layer.mock(OrganizationService)({})),
         Layer.provide(Layer.mock(ConnectionService)({})),
         Layer.provide(auth),
@@ -231,6 +232,7 @@ describe("McpLayer with access tokens", () => {
             "skipMeeting",
             "shareMeeting",
             "unshareMeeting",
+            "deleteMeeting",
             "getTranscript",
             "listTodos",
             "createTodo",

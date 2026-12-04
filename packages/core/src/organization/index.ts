@@ -23,6 +23,7 @@ export {
   defaultOrganizationPolicy,
   leaveRulesOf,
   lobbyTimeoutOf,
+  retentionPeriodOf,
 } from "./organization-policy.ts";
 
 export { ConnectionOutcome, DirectoryPersonKind, EntraObjectId } from "./organization.ts";
