@@ -1,27 +1,32 @@
 import { NodeServices } from "@effect/platform-node";
 import { AccessTokenUserNotFoundError, Auth, HmacTranscriptLinks } from "@meeting-assistant/auth";
 import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
-import { MeetingsService } from "@meeting-assistant/core/meetings";
-import { OrganizationService } from "@meeting-assistant/core/organization";
+import { CalendarService } from "@meeting-assistant/core/calendar";
+import { MeetingsService, PreJoinCheck } from "@meeting-assistant/core/meetings";
+import { OrganizationService, UserAccounts } from "@meeting-assistant/core/organization";
 import {
   SpeechToText,
   SpeechToTextArchive,
   TranscriptionService,
 } from "@meeting-assistant/core/transcripts";
 import {
+  BotPolicyRepositoryLayer,
+  CalendarRepositoryLayer,
   MeetingRepositoryLayer,
   OrganizationRepositoryLayer,
   TranscriptRepositoryLayer,
 } from "@meeting-assistant/database";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
-import { Array, DateTime, Effect, Layer, Option, Redacted, Schema } from "effect";
+import { FakeMicrosoft365 } from "@meeting-assistant/microsoft-graph/testing";
+import { Array, ConfigProvider, DateTime, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { Scope } from "effect";
 import { HttpEffect, HttpRouter, HttpServer } from "effect/http";
 import type { HttpServerRequest } from "effect/http";
 
 import { AppLayer } from "../app.layer.ts";
-import { FakeBotSessionsLayer } from "./fake-bot-sessions.ts";
+import { FakeBotSessions, FakeBotSessionsLayer } from "./fake-bot-sessions.ts";
 import { PgTestLayer, seedUsers } from "./pg-test.ts";
+import { RecordedSyncJobs } from "./recorded-sync-jobs.ts";
 
 export const ORIGIN = "http://localhost:23500";
 
@@ -111,23 +116,52 @@ const SpeechToTextLayer = Layer.succeed(SpeechToText, {
     }),
 });
 
+const organizationSettings = { bootstrapAdminEmail: Option.some(alice.email) };
+
+const MeetingsTestLayer = MeetingsService.layer.pipe(
+  Layer.provide([
+    CalendarService.layer(organizationSettings).pipe(
+      Layer.provide([CalendarRepositoryLayer, OrganizationRepositoryLayer]),
+    ),
+    BotPolicyRepositoryLayer,
+  ]),
+);
+
 export const TranscriptionLayer = TranscriptionService.layer.pipe(
+  Layer.provideMerge(MeetingsTestLayer),
   Layer.provide([
     SpeechToTextLayer,
     Layer.succeed(SpeechToTextArchive, { put: () => Effect.void }),
-    MeetingsService.layer,
     TranscriptRepositoryLayer,
   ]),
 );
 
-const OrganizationTestLayer = OrganizationService.layer({
-  bootstrapAdminEmail: Option.none(),
-}).pipe(Layer.provide(OrganizationRepositoryLayer));
+const OrganizationTestLayer = OrganizationService.layer(organizationSettings).pipe(
+  Layer.provide(OrganizationRepositoryLayer),
+);
 
-export const ApiTestLayer = TranscriptionLayer.pipe(
+const layerPreJoinCheckOfMeetings = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const meetings = yield* MeetingsService;
+    const sessions = yield* FakeBotSessions;
+
+    yield* sessions.connectPreJoinCheck(PreJoinCheck.of({ check: meetings.checkBeforeJoin }));
+  }),
+);
+
+const ExternalSystemsTestLayer = Layer.mergeAll(
+  FakeMicrosoft365.layer({ redirectUri: `${ORIGIN}/api/organization/admin-consent` }),
+  RecordedSyncJobs.layer,
+  Layer.mock(UserAccounts)({}),
+  NodeServices.layer,
+);
+
+export const ApiTestLayer = layerPreJoinCheckOfMeetings.pipe(
+  Layer.provideMerge(TranscriptionLayer),
   Layer.provideMerge(FakeBotSessionsLayer),
   Layer.provideMerge(OrganizationTestLayer),
   Layer.provideMerge(MeetingRepositoryLayer),
+  Layer.provideMerge(ExternalSystemsTestLayer),
   Layer.provideMerge(Layer.effectDiscard(seedUsers(users)).pipe(Layer.provideMerge(PgTestLayer))),
 );
 
@@ -138,8 +172,9 @@ const AppTestLayer = AppLayer.pipe(
       secret: Redacted.make("api-test-transcript-link-secret"),
       baseUrl: Option.some(new URL(ORIGIN)),
     }),
-    layerSubprocess().pipe(Layer.provide(NodeServices.layer)),
+    layerSubprocess(),
     HttpServer.layerServices,
+    ConfigProvider.layer(ConfigProvider.fromUnknown({ BOOTSTRAP_ADMIN_EMAIL: alice.email })),
   ]),
 );
 
@@ -165,7 +200,7 @@ export type Json =
 
 export const httpRequest = (
   user: User,
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PUT" | "PATCH",
   path: string,
   body?: { readonly [key: string]: Json },
 ): globalThis.Request =>
@@ -245,8 +280,12 @@ export const readToolResult = <S extends Schema.Top>(schema: S, response: Respon
     Effect.flatMap(({ result }) => Schema.decodeUnknownEffect(schema)(result.structuredContent)),
   );
 
-export const readToolError = <S extends Schema.Top>(schema: S, response: Response) =>
+export const readToolErrorText = (response: Response) =>
   readJson(ToolError, response).pipe(
     Effect.map(({ result }) => result.content.map((part) => part.text).join("")),
+  );
+
+export const readToolError = <S extends Schema.Top>(schema: S, response: Response) =>
+  readToolErrorText(response).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(schema))),
   );

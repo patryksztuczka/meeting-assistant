@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { AccessTokenUserNotFoundError, Auth } from "@meeting-assistant/auth";
 import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
+import { ConnectionService, OrganizationService } from "@meeting-assistant/core/organization";
 import { TodosService } from "@meeting-assistant/core/todos";
 import { TranscriptsService } from "@meeting-assistant/core/transcripts";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
@@ -57,6 +58,8 @@ const serve = (auth: Layer.Layer<Auth>) =>
         Layer.provide(TodosServiceFake),
         Layer.provide(Layer.mock(MeetingsService)({})),
         Layer.provide(Layer.mock(TranscriptsService)({})),
+        Layer.provide(Layer.mock(OrganizationService)({})),
+        Layer.provide(Layer.mock(ConnectionService)({})),
         Layer.provide(auth),
         Layer.provide(layerSubprocess().pipe(Layer.provide(NodeServices.layer))),
       ),
@@ -201,32 +204,41 @@ describe("McpLayer with access tokens", () => {
     }),
   );
 
-  it.effect("lists the Meetings, Transcripts and Todos tools and code mode", () =>
-    Effect.gen(function* () {
-      const handler = yield* serve(AuthWithAccessTokens);
+  it.effect(
+    "lists the Organization, Members, Meetings, Transcripts and Todos tools and code mode",
+    () =>
+      Effect.gen(function* () {
+        const handler = yield* serve(AuthWithAccessTokens);
 
-      const { result } = yield* read(
-        ToolList,
-        yield* send(handler, listTools("Bearer alice-token")),
-      );
+        const { result } = yield* read(
+          ToolList,
+          yield* send(handler, listTools("Bearer alice-token")),
+        );
 
-      assert.deepStrictEqual(
-        result.tools.map((tool) => tool.name),
-        [
-          "sendBot",
-          "cancelBot",
-          "getMeeting",
-          "listMeetings",
-          "getTranscript",
-          "listTodos",
-          "createTodo",
-          "updateTodo",
-          "removeTodo",
-          "search",
-          "execute",
-        ],
-      );
-    }),
+        assert.deepStrictEqual(
+          result.tools.map((tool) => tool.name),
+          [
+            "connectMicrosoftTenant",
+            "getOrgPolicy",
+            "setOrgPolicy",
+            "setMemberRole",
+            "listMembers",
+            "setMyBotPolicy",
+            "sendBot",
+            "cancelBot",
+            "getMeeting",
+            "listMeetings",
+            "skipMeeting",
+            "getTranscript",
+            "listTodos",
+            "createTodo",
+            "updateTodo",
+            "removeTodo",
+            "search",
+            "execute",
+          ],
+        );
+      }),
   );
 
   it.effect("runs a tool for the Current User the access token names", () =>

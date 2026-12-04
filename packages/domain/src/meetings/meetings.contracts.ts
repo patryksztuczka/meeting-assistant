@@ -66,7 +66,13 @@ export const SkipMeeting = defineContract("skipMeeting", {
   http: { method: "POST", path: "/:id/skip" },
 });
 
-export const MeetingsContracts = [SendBot, CancelBot, GetMeeting, ListMeetings] as const;
+export const MeetingsContracts = [
+  SendBot,
+  CancelBot,
+  GetMeeting,
+  ListMeetings,
+  SkipMeeting,
+] as const;
 
 export class MeetingsHttpApi extends toHttpApiGroup("meetings", MeetingsContracts)
   .middleware(HttpAuthentication)

@@ -4,7 +4,7 @@
   "type": "module",
   "exports": {
     "./app": "./src/app.layer.ts",
-    "./queues": "./src/queues/recording-stopped.consumer.ts"
+    "./queues": "./src/queues/index.ts"
   },
   "scripts": {
     "test": "vp test --project unit",
@@ -17,6 +17,7 @@
     "@meeting-assistant/core": "workspace:*",
     "@meeting-assistant/database": "workspace:*",
     "@meeting-assistant/domain": "workspace:*",
+    "@meeting-assistant/microsoft-graph": "workspace:*",
     "effect": "catalog:",
     "pg": "8.23.1"
   },

@@ -15,6 +15,7 @@ import {
   httpRequest,
   readJson,
   readToolError,
+  readToolErrorText,
   readToolResult,
   serveApi,
   toolCall,
@@ -277,6 +278,29 @@ layer(ApiTestLayer)("Meetings through the api", (it) => {
 
       assert.strictEqual(overHttp.status, 404);
       assert.strictEqual(latestOf(still).state, "starting");
+    }),
+  );
+
+  it.effect("skipMeeting refuses a Notetaker sent by link and points to cancelBot", () =>
+    Effect.gen(function* () {
+      const send = yield* serveApi;
+
+      const sent = yield* readToolResult(
+        Meeting,
+        yield* send(toolCall(alice, "sendBot", { meetingLink: freshTeamsLink() })),
+      );
+
+      const overMcp = yield* readToolErrorText(
+        yield* send(toolCall(alice, "skipMeeting", { id: sent.id })),
+      );
+
+      const overHttp = yield* send(httpRequest(alice, "POST", `/api/meetings/${sent.id}/skip`));
+
+      assert.strictEqual(
+        overMcp,
+        "Only a calendar Meeting can be skipped. Call cancelBot to stop this Notetaker.",
+      );
+      assert.strictEqual(overHttp.status, 409);
     }),
   );
 });

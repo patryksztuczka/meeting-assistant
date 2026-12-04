@@ -112,6 +112,9 @@ importers:
       '@meeting-assistant/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@meeting-assistant/microsoft-graph':
+        specifier: workspace:*
+        version: link:../../packages/microsoft-graph
       effect:
         specifier: 'catalog:'
         version: 4.0.7

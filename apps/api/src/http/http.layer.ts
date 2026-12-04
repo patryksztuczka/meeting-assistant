@@ -5,6 +5,8 @@ import { Layer } from "effect";
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api";
 
 import { MeetingsCapabilities } from "../capabilities/meetings.capabilities.ts";
+import { MembersCapabilities } from "../capabilities/members.capabilities.ts";
+import { OrganizationCapabilities } from "../capabilities/organization.capabilities.ts";
 import { TodosCapabilities } from "../capabilities/todos.capabilities.ts";
 import { TranscriptsCapabilities } from "../capabilities/transcripts.capabilities.ts";
 import { HealthHttpLayer } from "./health.http.ts";
@@ -15,6 +17,8 @@ export const HttpLayer = Layer.mergeAll(
     Layer.provide([
       HealthHttpLayer,
       toHttpApiHandlers(Api, "todos", TodosCapabilities),
+      toHttpApiHandlers(Api, "organization", OrganizationCapabilities),
+      toHttpApiHandlers(Api, "members", MembersCapabilities),
       toHttpApiHandlers(Api, "meetings", MeetingsCapabilities),
       toHttpApiHandlers(Api, "transcripts", TranscriptsCapabilities),
     ]),

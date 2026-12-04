@@ -5,6 +5,7 @@ import {
   BotSessionMailbox,
   BotSessionMessage,
   MeetingStore,
+  PreJoinCheck,
   RecordingArchive,
   RecordingPart,
   RecordingStoppedPublisher,
@@ -13,6 +14,7 @@ import type {
   BotSessionDriverApi,
   BotSessionUnavailableError,
   DriverMemory,
+  PreJoinCheckApi,
   Recording,
   RecordingPartRejectedError,
 } from "@meeting-assistant/core/meetings";
@@ -38,6 +40,7 @@ export interface FakeBotSessionsApi {
     turns: ReadonlyArray<SpeakerTurn>,
   ) => Effect.Effect<void, BotSessionUnavailableError | RecordingPartRejectedError>;
   readonly transcriptionRequests: Effect.Effect<ReadonlyArray<BotSessionId>>;
+  readonly connectPreJoinCheck: (check: PreJoinCheckApi) => Effect.Effect<void>;
 }
 
 export class FakeBotSessions extends Context.Service<FakeBotSessions, FakeBotSessionsApi>()(
@@ -50,7 +53,7 @@ interface HostedSession {
   readonly nextReportSeq: Ref.Ref<number>;
 }
 
-const hostSession = (botSessionId: BotSessionId) =>
+const hostSession = (botSessionId: BotSessionId, preJoin: PreJoinCheckApi) =>
   Effect.gen(function* () {
     const memory = yield* Ref.make(Option.none<DriverMemory>());
     const running = yield* Ref.make(false);
@@ -70,6 +73,7 @@ const hostSession = (botSessionId: BotSessionId) =>
         stop: Ref.set(running, false),
         kill: Ref.set(running, false),
       }),
+      Effect.provideService(PreJoinCheck, preJoin),
     );
 
     return { driver, memory, nextReportSeq } satisfies HostedSession;
@@ -98,6 +102,20 @@ export const FakeBotSessionsLayer = Layer.effectContext(
     const hosted = yield* SynchronizedRef.make(new Map<BotSessionId, HostedSession>());
     const archived = yield* Ref.make(new Map<BotSessionId, ReadonlyArray<RecordingPart>>());
     const requested = yield* Ref.make<ReadonlyArray<BotSessionId>>([]);
+    const connectedCheck = yield* Ref.make(Option.none<PreJoinCheckApi>());
+
+    const preJoin = PreJoinCheck.of({
+      check: (iCalUId) =>
+        Ref.get(connectedCheck).pipe(
+          Effect.flatMap(
+            Option.match({
+              onNone: () =>
+                Effect.die("FakeBotSessions ran a Pre-join check before one was connected"),
+              onSome: (connected) => connected.check(iCalUId),
+            }),
+          ),
+        ),
+    });
 
     const publisher = RecordingStoppedPublisher.of({
       publish: ({ botSessionId }) => Ref.update(requested, (ids) => [...ids, botSessionId]),
@@ -125,7 +143,7 @@ export const FakeBotSessionsLayer = Layer.effectContext(
           return Effect.succeed([found, sessions] as const);
         }
 
-        return hostSession(id).pipe(
+        return hostSession(id, preJoin).pipe(
           Effect.provideService(MeetingStore, store),
           Effect.provideService(RecordingArchive, archive),
           Effect.provideService(RecordingStoppedPublisher, publisher),
@@ -185,6 +203,7 @@ export const FakeBotSessionsLayer = Layer.effectContext(
           );
         }),
       transcriptionRequests: Ref.get(requested),
+      connectPreJoinCheck: (check) => Ref.set(connectedCheck, Option.some(check)),
     });
 
     const mailbox = BotSessionMailbox.of({
