@@ -1,9 +1,16 @@
+import { Postgres } from "@alchemy.run/better-auth/Postgres";
 import { NodeServices } from "@effect/platform-node";
-import { AccessTokenUserNotFoundError, Auth, HmacTranscriptLinks } from "@meeting-assistant/auth";
+import {
+  AccessTokenUserNotFoundError,
+  Auth,
+  AuthSettings,
+  BetterAuthUserAccounts,
+  HmacTranscriptLinks,
+} from "@meeting-assistant/auth";
 import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
 import { CalendarService } from "@meeting-assistant/core/calendar";
 import { MeetingsService, PreJoinCheck } from "@meeting-assistant/core/meetings";
-import { OrganizationService, UserAccounts } from "@meeting-assistant/core/organization";
+import { OrganizationService } from "@meeting-assistant/core/organization";
 import {
   SpeechToText,
   SpeechToTextArchive,
@@ -22,10 +29,11 @@ import { Array, ConfigProvider, DateTime, Effect, Layer, Option, Redacted, Schem
 import type { Scope } from "effect";
 import { HttpEffect, HttpRouter, HttpServer } from "effect/http";
 import type { HttpServerRequest } from "effect/http";
+import { SqlClient } from "effect/sql";
 
 import { AppLayer } from "../app.layer.ts";
 import { FakeBotSessions, FakeBotSessionsLayer } from "./fake-bot-sessions.ts";
-import { PgTestLayer, seedUsers } from "./pg-test.ts";
+import { PgTestLayer, TestDatabase, seedUsers } from "./pg-test.ts";
 import { RecordedSyncJobs } from "./recorded-sync-jobs.ts";
 
 export const ORIGIN = "http://localhost:23500";
@@ -48,10 +56,11 @@ export const bob = new User({
 
 const users = [alice, bob];
 
-const tokenOf = (user: User) => `token-${user.id}`;
+const TOKEN_PREFIX = "token-";
 
-const userWithToken = (token: string) =>
-  Option.fromUndefinedOr(users.find((user) => tokenOf(user) === token));
+const tokenOf = (user: User) => `${TOKEN_PREFIX}${user.id}`;
+
+const StoredUser = Schema.Struct({ id: UserId, name: Schema.String, email: Schema.String });
 
 const epoch = DateTime.toDate(DateTime.makeUnsafe(0));
 
@@ -77,23 +86,58 @@ const sessionOf = (user: User) => ({
   },
 });
 
-const AuthAsTestUsers = Layer.mock(Auth)({
-  sessionOf: (headers) =>
-    Effect.succeed(
-      Option.getOrNull(
-        Option.map(userWithToken(headers["cookie"]?.replace("session=", "") ?? ""), sessionOf),
+const layerAuthOfStoredUsers = Layer.unwrap(
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+
+    const userWithToken = (token: string) =>
+      token.startsWith(TOKEN_PREFIX)
+        ? sql`
+            select "id", "name", "email" from "users"
+            where "id" = ${token.slice(TOKEN_PREFIX.length)}
+          `.pipe(
+            Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(StoredUser))),
+            Effect.map((rows) => Option.map(Array.head(rows), (row) => new User(row))),
+            Effect.orDie,
+          )
+        : Effect.succeed(Option.none<User>());
+
+    return Layer.mock(Auth)({
+      sessionOf: (headers) =>
+        Effect.map(userWithToken(headers["cookie"]?.replace("session=", "") ?? ""), (user) =>
+          Option.getOrNull(Option.map(user, sessionOf)),
+        ),
+      mcpResourceServer: Option.some({
+        resource: MCP_RESOURCE,
+        accessTokenUserOf: (token: string) =>
+          userWithToken(token).pipe(
+            Effect.flatMap(Effect.fromOption),
+            Effect.mapError(
+              () => new AccessTokenUserNotFoundError({ userId: UserId.make("user-unknown") }),
+            ),
+          ),
+      }),
+    });
+  }),
+);
+
+const DirectoryUserAccountsLayer = Layer.unwrap(
+  Effect.map(TestDatabase, ({ url }) =>
+    BetterAuthUserAccounts.layer.pipe(
+      Layer.provide(Auth.layer),
+      Layer.provide(Postgres(url, { migrate: false })),
+      Layer.provide(
+        AuthSettings.layer({
+          baseUrl: Option.some(new URL(ORIGIN)),
+          trustedOrigins: [],
+          microsoft: Option.none(),
+          devSignIn: false,
+          secret: Option.some(Redacted.make("api-test-better-auth-secret-0123456789")),
+        }),
       ),
     ),
-  mcpResourceServer: Option.some({
-    resource: MCP_RESOURCE,
-    accessTokenUserOf: (token: string) =>
-      Effect.fromOption(userWithToken(token)).pipe(
-        Effect.mapError(
-          () => new AccessTokenUserNotFoundError({ userId: UserId.make("user-unknown") }),
-        ),
-      ),
-  }),
-});
+  ),
+);
 
 const SECONDS_PER_UTTERANCE = 10;
 
@@ -152,7 +196,6 @@ const layerPreJoinCheckOfMeetings = Layer.effectDiscard(
 const ExternalSystemsTestLayer = Layer.mergeAll(
   FakeMicrosoft365.layer({ redirectUri: `${ORIGIN}/api/organization/admin-consent` }),
   RecordedSyncJobs.layer,
-  Layer.mock(UserAccounts)({}),
   NodeServices.layer,
 );
 
@@ -161,13 +204,13 @@ export const ApiTestLayer = layerPreJoinCheckOfMeetings.pipe(
   Layer.provideMerge(FakeBotSessionsLayer),
   Layer.provideMerge(OrganizationTestLayer),
   Layer.provideMerge(MeetingRepositoryLayer),
-  Layer.provideMerge(ExternalSystemsTestLayer),
+  Layer.provideMerge(Layer.merge(ExternalSystemsTestLayer, DirectoryUserAccountsLayer)),
   Layer.provideMerge(Layer.effectDiscard(seedUsers(users)).pipe(Layer.provideMerge(PgTestLayer))),
 );
 
 const AppTestLayer = AppLayer.pipe(
   Layer.provide([
-    AuthAsTestUsers,
+    layerAuthOfStoredUsers,
     HmacTranscriptLinks.layer({
       secret: Redacted.make("api-test-transcript-link-secret"),
       baseUrl: Option.some(new URL(ORIGIN)),
@@ -180,14 +223,15 @@ const AppTestLayer = AppLayer.pipe(
 
 export const serveApi = Effect.gen(function* () {
   const app = yield* HttpRouter.toHttpEffect(AppTestLayer);
-  const context = yield* Effect.context<never>();
 
-  const handler = HttpEffect.toWebHandlerWith<
-    never,
-    HttpServerRequest.HttpServerRequest | Scope.Scope
-  >(context)(app);
-
-  return (request: globalThis.Request) => Effect.promise(() => handler(request));
+  return (request: globalThis.Request) =>
+    Effect.flatMap(Effect.context<never>(), (context) =>
+      Effect.promise(() =>
+        HttpEffect.toWebHandlerWith<never, HttpServerRequest.HttpServerRequest | Scope.Scope>(
+          context,
+        )(app)(request),
+      ),
+    );
 });
 
 export type Json =

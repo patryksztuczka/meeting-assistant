@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { PgClient } from "@effect/sql-pg";
 import { sqlFileMigrations } from "@meeting-assistant/database";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { Effect, Layer, Redacted } from "effect";
+import { Context, Effect, Layer, Redacted } from "effect";
 import { Migrator, SqlClient } from "effect/sql";
 
 const POSTGRES_IMAGE = "postgres:17-alpine";
@@ -12,10 +12,18 @@ const startPostgres = Effect.acquireRelease(
   (container) => Effect.promise(() => container.stop()),
 );
 
+export class TestDatabase extends Context.Service<TestDatabase, { readonly url: string }>()(
+  "meeting-assistant/api/testing/TestDatabase",
+) {}
+
 const PgClientOnContainerLayer = Layer.unwrap(
-  Effect.map(startPostgres, (container) =>
-    PgClient.layer({ url: Redacted.make(container.getConnectionUri()) }),
-  ),
+  Effect.map(startPostgres, (container) => {
+    const url = container.getConnectionUri();
+
+    return PgClient.layer({ url: Redacted.make(url) }).pipe(
+      Layer.merge(Layer.succeed(TestDatabase, { url })),
+    );
+  }),
 );
 
 const MigrationsLayer = Layer.effectDiscard(Migrator.make({})({ loader: sqlFileMigrations })).pipe(
