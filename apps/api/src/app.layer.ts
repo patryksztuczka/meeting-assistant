@@ -1,5 +1,5 @@
 import type { Database as AuthDatabase } from "@alchemy.run/better-auth/Database";
-import { Auth, HmacTranscriptLinks, SocialSignIn } from "@meeting-assistant/auth";
+import { Auth, AuthSettings, HmacTranscriptLinks } from "@meeting-assistant/auth";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { OrganizationService } from "@meeting-assistant/core/organization";
 import { TodosService } from "@meeting-assistant/core/todos";
@@ -10,7 +10,6 @@ import {
   TodoRepositoryLayer,
   TranscriptRepositoryLayer,
 } from "@meeting-assistant/database";
-import { MailpitMailer } from "@meeting-assistant/mail";
 import { Config, Effect, Layer } from "effect";
 import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
 
@@ -36,22 +35,10 @@ const isAuthPath = (pathname: string) =>
   pathname.startsWith("/.well-known/oauth-") ||
   pathname.startsWith("/.well-known/openid-configuration");
 
-const MailerLayer = Layer.unwrap(
-  Effect.map(
-    Config.Literals(["mailpit"], "MAIL_TRANSPORT"),
-    (transport) => ({ mailpit: MailpitMailer.layerConfig })[transport],
-  ),
-);
-
 export const AuthLayer = <E, R, DE, DR>(
   auth: Layer.Layer<Auth, E, R>,
   database: Layer.Layer<AuthDatabase, DE, DR>,
-) =>
-  auth.pipe(
-    Layer.provide(database),
-    Layer.provide(MailerLayer),
-    Layer.provide(SocialSignIn.layerConfig),
-  );
+) => auth.pipe(Layer.provide(database), Layer.provide(AuthSettings.layerConfig));
 
 export const ApiHandler = <ROut, E, R>(infrastructure: Layer.Layer<ROut, E, R>) =>
   Effect.gen(function* () {
@@ -61,7 +48,7 @@ export const ApiHandler = <ROut, E, R>(infrastructure: Layer.Layer<ROut, E, R>) 
       AppLayer.pipe(
         Layer.provide(OrganizationLayer),
         Layer.provide(infrastructure),
-        Layer.provide([SocialSignIn.layerConfig, HmacTranscriptLinks.layerConfig]),
+        Layer.provide(HmacTranscriptLinks.layerConfig),
       ),
     );
 

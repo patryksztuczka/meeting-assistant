@@ -1,10 +1,5 @@
 import { NodeServices } from "@effect/platform-node";
-import {
-  AccessTokenUserNotFoundError,
-  Auth,
-  HmacTranscriptLinks,
-  SocialSignIn,
-} from "@meeting-assistant/auth";
+import { AccessTokenUserNotFoundError, Auth, HmacTranscriptLinks } from "@meeting-assistant/auth";
 import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { OrganizationService } from "@meeting-assistant/core/organization";
@@ -139,7 +134,6 @@ export const ApiTestLayer = TranscriptionLayer.pipe(
 const AppTestLayer = AppLayer.pipe(
   Layer.provide([
     AuthAsTestUsers,
-    SocialSignIn.layer({ github: Option.none(), google: Option.none() }),
     HmacTranscriptLinks.layer({
       secret: Redacted.make("api-test-transcript-link-secret"),
       baseUrl: Option.some(new URL(ORIGIN)),

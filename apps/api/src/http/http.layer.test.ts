@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Auth, SocialSignIn } from "@meeting-assistant/auth";
+import { Auth } from "@meeting-assistant/auth";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { TodosService } from "@meeting-assistant/core/todos";
 import { TranscriptsService } from "@meeting-assistant/core/transcripts";
@@ -29,7 +29,6 @@ const serve = (sessionOf: typeof Auth.Service.sessionOf, logged: Array<LoggedErr
         Layer.provide(Layer.mock(TodosService)({ list: () => Effect.succeed([]) })),
         Layer.provide(Layer.mock(MeetingsService)({})),
         Layer.provide(Layer.mock(TranscriptsService)({})),
-        Layer.provide(SocialSignIn.layer({ github: Option.none(), google: Option.none() })),
         Layer.provide(Layer.mock(Auth)({ sessionOf, mcpResourceServer: Option.none() })),
         Layer.provide(HttpServer.layerServices),
         Layer.provide(Logger.layer([capture])),

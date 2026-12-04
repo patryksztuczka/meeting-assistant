@@ -16,62 +16,71 @@ const MCP_CLIENT_REQUEST = new URLSearchParams({
   sig: "signature",
 }).toString();
 
-const fillAndSubmit = async () => {
-  await userEvent.type(screen.getByLabelText("Email"), "ana@example.com");
-  await userEvent.type(screen.getByLabelText("Password"), "correct-horse");
-  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-};
+const MICROSOFT_PAGE =
+  "https://login.microsoftonline.com/0b7e1d2c-3a4f-4b5c-8d6e-7f8091a2b3c4/oauth2/v2.0/authorize?client_id=x";
+
+const signInWithMicrosoft = () =>
+  userEvent.click(screen.getByRole("button", { name: "Sign in with Microsoft" }));
+
+const signInAsDemo = () =>
+  userEvent.click(screen.getByRole("button", { name: "Sign in as the demo Member" }));
 
 describe("SignInPage", () => {
-  it("returns to the page the user wanted after signing in", async () => {
-    const router = renderAuthPage(<SignInPage />, { path: "/sign-in?redirectTo=%2Ftodos%3Fx%3D1" });
+  it("offers Microsoft and nothing else outside local development", () => {
+    renderAuthPage(<SignInPage devSignIn={false} />, { path: "/sign-in" });
 
-    await fillAndSubmit();
-
-    expect(await screen.findByText("elsewhere")).toBeInTheDocument();
-    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe("/todos?x=1");
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Sign in with Microsoft",
+    ]);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
-  it("stays in the app after a normal Sign-in even when the server names a URL", async () => {
+  it("follows Microsoft's page and asks to come back to the page the user wanted", async () => {
+    const signInMicrosoft = vi.fn<AuthGateway["signInMicrosoft"]>(() =>
+      Promise.resolve({ ok: true, url: MICROSOFT_PAGE }),
+    );
+
     const followRedirect = vi.fn<AuthGateway["followRedirect"]>();
 
-    const gateway = fakeAuthGateway({
-      signInEmail: () => Promise.resolve({ ok: true, url: "http://localhost/todos" }),
-      followRedirect,
+    renderAuthPage(<SignInPage devSignIn={false} />, {
+      path: "/sign-in?redirectTo=%2Ftodos",
+      gateway: fakeAuthGateway({ signInMicrosoft, followRedirect }),
     });
 
-    const router = renderAuthPage(<SignInPage />, { path: "/sign-in", gateway });
+    await signInWithMicrosoft();
 
-    await fillAndSubmit();
-
-    expect(await screen.findByText("elsewhere")).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/");
-    expect(followRedirect).not.toHaveBeenCalled();
+    expect(signInMicrosoft).toHaveBeenCalledWith(
+      `${globalThis.location.origin}/todos`,
+      `${globalThis.location.origin}/sign-in?redirectTo=%2Ftodos`,
+    );
+    expect(followRedirect).toHaveBeenCalledWith(MICROSOFT_PAGE);
   });
 
-  it("continues the MCP client's authorization after Sign-in", async () => {
-    const consent = `/oauth/consent?${MCP_CLIENT_REQUEST}`;
+  it("goes to Microsoft for an MCP client too, which continues the authorization on return", async () => {
+    const signInMicrosoft = vi.fn<AuthGateway["signInMicrosoft"]>(() =>
+      Promise.resolve({ ok: true, url: MICROSOFT_PAGE }),
+    );
+
     const followRedirect = vi.fn<AuthGateway["followRedirect"]>();
 
-    const gateway = fakeAuthGateway({
-      signInEmail: () => Promise.resolve({ ok: true, url: consent }),
-      followRedirect,
-    });
-
-    const router = renderAuthPage(<SignInPage />, {
+    const router = renderAuthPage(<SignInPage devSignIn={false} />, {
       path: `/sign-in?${MCP_CLIENT_REQUEST}`,
-      gateway,
+      gateway: fakeAuthGateway({ signInMicrosoft, followRedirect }),
     });
 
-    await fillAndSubmit();
+    await signInWithMicrosoft();
 
-    expect(followRedirect).toHaveBeenCalledWith(consent);
+    expect(signInMicrosoft).toHaveBeenCalledWith(
+      `${globalThis.location.origin}/`,
+      `${globalThis.location.origin}/sign-in?redirectTo=%2F`,
+    );
+    expect(followRedirect).toHaveBeenCalledWith(MICROSOFT_PAGE);
     expect(router.state.location.pathname).toBe("/sign-in");
   });
 
   it("explains an expired request from an MCP client", async () => {
     const gateway = fakeAuthGateway({
-      signInEmail: () =>
+      signInMicrosoft: () =>
         Promise.resolve({
           ok: false,
           status: 400,
@@ -80,9 +89,12 @@ describe("SignInPage", () => {
         }),
     });
 
-    renderAuthPage(<SignInPage />, { path: `/sign-in?${MCP_CLIENT_REQUEST}`, gateway });
+    renderAuthPage(<SignInPage devSignIn={false} />, {
+      path: `/sign-in?${MCP_CLIENT_REQUEST}`,
+      gateway,
+    });
 
-    await fillAndSubmit();
+    await signInWithMicrosoft();
 
     expect(
       await screen.findByText(
@@ -91,66 +103,80 @@ describe("SignInPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("asks to confirm the email when the account is not verified yet", async () => {
-    const signInEmail = vi.fn<AuthGateway["signInEmail"]>(() =>
-      Promise.resolve({
-        ok: false,
-        status: 403,
-        code: "EMAIL_NOT_VERIFIED",
-        message: "Email not verified",
-      }),
-    );
-
-    const gateway = fakeAuthGateway({ signInEmail });
-
-    renderAuthPage(<SignInPage />, { path: "/sign-in?redirectTo=%2Ftodos%3Fx%3D1", gateway });
-
-    await fillAndSubmit();
-
-    expect(
-      await screen.findByText(
-        "Confirm your email first. We just sent a new link to ana@example.com.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Send the link again" })).toBeInTheDocument();
-    expect(signInEmail).toHaveBeenCalledWith(
-      "ana@example.com",
-      "correct-horse",
-      `${globalThis.location.origin}/todos?x=1`,
-    );
-  });
-
-  it("hides social sign-in when the server enables no provider", () => {
-    renderAuthPage(<SignInPage />, { path: "/sign-in", providers: [] });
-
-    expect(screen.queryByRole("button", { name: /Continue with/ })).not.toBeInTheDocument();
-  });
-
-  it("follows the provider's page for Social sign-in", async () => {
-    const providerPage = "https://github.com/login/oauth/authorize?client_id=x";
-
-    const signInSocial = vi.fn<AuthGateway["signInSocial"]>(() =>
-      Promise.resolve({ ok: true, url: providerPage }),
-    );
-
-    const followRedirect = vi.fn<AuthGateway["followRedirect"]>();
-
-    renderAuthPage(<SignInPage />, {
-      path: "/sign-in?redirectTo=%2Ftodos",
-      providers: ["github"],
-      gateway: fakeAuthGateway({ signInSocial, followRedirect }),
+  it("explains why Microsoft sign-in was refused for an account of another organization", () => {
+    renderAuthPage(<SignInPage devSignIn={false} />, {
+      path: "/sign-in?redirectTo=%2F&error=wrong_tenant",
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Continue with GitHub" }));
-
-    expect(signInSocial).toHaveBeenCalledWith("github", `${globalThis.location.origin}/todos`);
-    expect(followRedirect).toHaveBeenCalledWith(providerPage);
+    expect(
+      screen.getByText(
+        "That Microsoft account belongs to another organization. Sign in with your work account.",
+      ),
+    ).toBeInTheDocument();
   });
 
-  it("offers each provider the server enables", () => {
-    renderAuthPage(<SignInPage />, { path: "/sign-in", providers: ["github"] });
+  it("explains why Microsoft sign-in was refused for a guest", () => {
+    renderAuthPage(<SignInPage devSignIn={false} />, {
+      path: "/sign-in?redirectTo=%2F&error=entra_guest",
+    });
 
-    expect(screen.getByRole("button", { name: "Continue with GitHub" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Continue with Google" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Guest accounts cannot sign in. Sign in with an account of this organization, not a guest account.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("signs in the demo Member in local development and returns to the page the user wanted", async () => {
+    const signInDev = vi.fn<AuthGateway["signInDev"]>(() =>
+      Promise.resolve({ ok: true, url: undefined }),
+    );
+
+    const router = renderAuthPage(<SignInPage devSignIn />, {
+      path: "/sign-in?redirectTo=%2Ftodos%3Fx%3D1",
+      gateway: fakeAuthGateway({ signInDev }),
+    });
+
+    await signInAsDemo();
+
+    expect(await screen.findByText("elsewhere")).toBeInTheDocument();
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe("/todos?x=1");
+    expect(signInDev).toHaveBeenCalledWith({ email: "demo@example.com", name: "Demo Member" });
+  });
+
+  it("continues the MCP client's authorization after the demo Member signs in", async () => {
+    const consent = `/oauth/consent?${MCP_CLIENT_REQUEST}`;
+    const followRedirect = vi.fn<AuthGateway["followRedirect"]>();
+
+    const router = renderAuthPage(<SignInPage devSignIn />, {
+      path: `/sign-in?${MCP_CLIENT_REQUEST}`,
+      gateway: fakeAuthGateway({
+        signInDev: () => Promise.resolve({ ok: true, url: consent }),
+        followRedirect,
+      }),
+    });
+
+    await signInAsDemo();
+
+    expect(followRedirect).toHaveBeenCalledWith(consent);
+    expect(router.state.location.pathname).toBe("/sign-in");
+  });
+
+  it("stays in the app after a normal demo sign-in even when the server names a URL", async () => {
+    const followRedirect = vi.fn<AuthGateway["followRedirect"]>();
+
+    const router = renderAuthPage(<SignInPage devSignIn />, {
+      path: "/sign-in",
+      gateway: fakeAuthGateway({
+        signInDev: () => Promise.resolve({ ok: true, url: "http://localhost/todos" }),
+        followRedirect,
+      }),
+    });
+
+    await signInAsDemo();
+
+    expect(await screen.findByText("elsewhere")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+    expect(followRedirect).not.toHaveBeenCalled();
   });
 });

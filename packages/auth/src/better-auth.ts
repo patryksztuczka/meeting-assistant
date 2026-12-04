@@ -1,12 +1,11 @@
 import { BetterAuth } from "@alchemy.run/better-auth";
 import { mcp } from "@better-auth/mcp";
-import { confirmEmail, Mailer, resetPassword } from "@meeting-assistant/core/mail";
-import type { MailerApi } from "@meeting-assistant/core/mail";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
 import { RuntimeContext } from "alchemy";
+import type { ValidateUserInfoSource } from "better-auth";
 import { getDpopJktFromPayload, verifyJwsAccessToken } from "better-auth/oauth2";
 import { jwt } from "better-auth/plugins";
-import { Config, Context, Effect, Layer, Option, Redacted, Schema } from "effect";
+import { Context, Effect, Layer, Option, Redacted, Result, Schema } from "effect";
 import type { Headers } from "effect/http";
 
 import {
@@ -16,35 +15,42 @@ import {
   SenderConstrainedAccessTokenError,
 } from "./access-token.errors.ts";
 import type { AccessTokenError } from "./access-token.errors.ts";
-import { SocialSignIn } from "./social-sign-in.ts";
-import type { OAuthCredentials } from "./social-sign-in.ts";
+import { AuthSettings } from "./auth-settings.ts";
+import type { MicrosoftSignInSettings } from "./auth-settings.ts";
+import { DEV_SIGN_IN_METHOD, devSignIn } from "./dev-sign-in.ts";
+import { checkSignIn, SignInSource } from "./microsoft-claims.ts";
+import { SignInRefusedError } from "./sign-in.errors.ts";
 
-interface AccountMailUser {
-  readonly name: string;
-  readonly email: string;
-}
+const DIRECTORY_SYNC_METHOD = "directory";
 
-type AccountMailTemplate = typeof confirmEmail;
+const PASSWORD_PATHS = [
+  "/sign-in/email",
+  "/sign-up/email",
+  "/send-verification-email",
+  "/verify-email",
+  "/request-password-reset",
+  "/reset-password",
+  "/change-password",
+  "/verify-password",
+  "/change-email",
+];
 
-const providerOptions = (credentials: Option.Option<OAuthCredentials>) =>
-  Option.match(credentials, {
-    onNone: () => ({ enabled: false, clientId: "", clientSecret: "" }),
-    onSome: ({ clientId, clientSecret }) => ({
-      enabled: true,
-      clientId,
-      clientSecret: Redacted.value(clientSecret),
+const microsoftProvider = (settings: MicrosoftSignInSettings) => ({
+  microsoft: {
+    clientId: settings.clientId,
+    clientSecret: Redacted.value(settings.clientSecret),
+    tenantId: settings.tenantId,
+    authority: settings.authority.origin,
+    prompt: "select_account" as const,
+    disableProfilePhoto: true,
+    mapProfileToUser: (profile: {
+      readonly email?: string;
+      readonly preferred_username?: string;
+    }) => ({
+      email: profile.email ?? profile.preferred_username,
     }),
-  });
-
-const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
-
-const RESET_LINK_SECONDS = 60 * 60;
-
-const trustedOriginsFrom = (value: string) =>
-  value
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter((origin) => origin !== "");
+  },
+});
 
 const MCP_PATH = "/api/mcp";
 
@@ -77,57 +83,51 @@ export interface McpResourceServerApi {
 }
 
 const makeAuth = Effect.gen(function* () {
-  const baseURL = yield* Config.String("AUTH_BASE_URL").pipe(Config.option);
-  const trustedOrigins = yield* Config.String("AUTH_TRUSTED_ORIGINS").pipe(Config.withDefault(""));
-  const social = yield* SocialSignIn;
-  const mailer: MailerApi = yield* Mailer;
-  const context = yield* Effect.context<never>();
+  const settings = yield* AuthSettings;
+  const baseURL = Option.map(settings.baseUrl, (url) => url.origin);
+  const mcpResource = Option.map(baseURL, (origin) => new URL(MCP_PATH, origin).href);
 
-  const deliver = (template: AccountMailTemplate, user: AccountMailUser, url: string) => {
-    const mail = template({
-      name: user.name,
-      email: user.email,
-      url,
-      appUrl: new URL(url).origin,
-    });
-
-    const sending = mailer
-      .send({ to: { email: user.email, name: user.name }, ...mail })
-      .pipe(Effect.tapError((error) => Effect.logError("account mail failed", error)));
-
-    // BRIDGE: better-auth awaits a Promise from its mail callbacks before it answers the request
-    return Effect.runPromiseWith(context)(sending);
+  const signInPolicy = {
+    tenantId: Option.map(settings.microsoft, (microsoft) => microsoft.tenantId),
+    trustedMethods: [DIRECTORY_SYNC_METHOD, ...(settings.devSignIn ? [DEV_SIGN_IN_METHOD] : [])],
   };
 
-  const mcpResource = Option.map(baseURL, (origin) => new URL(MCP_PATH, origin).href);
+  const validateUserInfo = ({ source }: { readonly source: ValidateUserInfoSource }) =>
+    Result.match(
+      Result.flatMap(
+        Result.mapError(
+          Schema.decodeResult(SignInSource)(source),
+          () => new SignInRefusedError({ code: "missing_claims" }),
+        ),
+        (decoded) => checkSignIn(decoded, signInPolicy),
+      ),
+      {
+        onSuccess: () => undefined,
+        onFailure: (refusal) => ({ error: refusal.code }),
+      },
+    );
 
   const betterAuth = yield* BetterAuth({
     basePath: "/api/auth",
     baseURL: Option.getOrUndefined(baseURL),
-    trustedOrigins: trustedOriginsFrom(trustedOrigins),
-    disabledPaths: ["/token"],
-    plugins: Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),
-    user: { modelName: "users" },
+    trustedOrigins: [...settings.trustedOrigins],
+    disabledPaths: ["/token", ...PASSWORD_PATHS],
+    ...Option.match(settings.secret, {
+      onNone: () => ({}),
+      onSome: (secret) => ({ secret: Redacted.value(secret) }),
+    }),
+    plugins: [
+      ...Option.match(mcpResource, { onNone: () => [], onSome: mcpPlugins }),
+      ...(settings.devSignIn ? [devSignIn()] : []),
+    ],
+    user: { modelName: "users", validateUserInfo },
     session: { modelName: "sessions" },
-    account: { modelName: "accounts" },
+    account: { modelName: "accounts", accountLinking: { disableImplicitLinking: true } },
     verification: { modelName: "verifications" },
-    emailAndPassword: {
-      enabled: true,
-      requireEmailVerification: true,
-      resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
-      sendResetPassword: ({ user, url }) => deliver(resetPassword, user, url),
-    },
-    emailVerification: {
-      sendOnSignUp: true,
-      sendOnSignIn: true,
-      autoSignInAfterVerification: true,
-      expiresIn: VERIFICATION_LINK_SECONDS,
-      sendVerificationEmail: ({ user, url }) => deliver(confirmEmail, user, url),
-    },
-    socialProviders: {
-      github: providerOptions(social.github),
-      google: providerOptions(social.google),
-    },
+    socialProviders: Option.match(settings.microsoft, {
+      onNone: () => ({}),
+      onSome: microsoftProvider,
+    }),
   });
 
   const accessTokenUserOf = (resource: string) =>

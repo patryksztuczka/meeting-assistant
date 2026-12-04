@@ -1,7 +1,7 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { ApiOrigin } from "@meeting-assistant/client-runtime/api-origin";
 import { clientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
-import { SignInMethodsHttpClientLayer } from "@meeting-assistant/client-runtime/identity";
+import { McpClientDirectoryHttpLayer } from "@meeting-assistant/client-runtime/identity";
 import { TodosHttpClientLayer } from "@meeting-assistant/client-runtime/todos";
 import { render, screen } from "@testing-library/react";
 import { Effect, Layer } from "effect";
@@ -14,7 +14,7 @@ import { TodosPage } from "../features/todos/index.ts";
 import { SignedInLayout } from "./signed-in-layout.tsx";
 
 const apiAnswering = (status: number, body: string) =>
-  Layer.mergeAll(TodosHttpClientLayer, SignInMethodsHttpClientLayer).pipe(
+  Layer.mergeAll(TodosHttpClientLayer, McpClientDirectoryHttpLayer).pipe(
     Layer.provide(ApiOrigin.layer("http://api.test")),
     Layer.provide(
       Layer.succeed(

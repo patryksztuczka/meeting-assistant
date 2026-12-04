@@ -1,9 +1,6 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { clientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
-import {
-  McpClientDirectory,
-  SignInMethodsClient,
-} from "@meeting-assistant/client-runtime/identity";
+import { McpClientDirectory } from "@meeting-assistant/client-runtime/identity";
 import { TodosClient } from "@meeting-assistant/client-runtime/todos";
 import { Todo, TodoId } from "@meeting-assistant/domain/todos/todo";
 import { render, screen } from "@testing-library/react";
@@ -36,7 +33,6 @@ const todosInMemory = Layer.mergeAll(
       }),
     ),
   ),
-  Layer.mock(SignInMethodsClient, {}),
   Layer.mock(McpClientDirectory, {}),
 );
 

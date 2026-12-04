@@ -20,17 +20,11 @@ const CONTENT_TYPES = {
   ".woff2": "font/woff2",
 };
 
-const SIGNED_OUT_API = new Map([
-  ["/api/auth/get-session", null],
-  [
-    "/api/sign-in-methods",
-    { emailVerificationRequired: true, socialProviders: ["github", "google"] },
-  ],
-]);
+const SIGNED_OUT_API = new Map([["/api/auth/get-session", null]]);
 
 const PAGES = [
-  { path: "/", element: 'input[type="email"]', landsOn: "/sign-in?redirectTo=%2F" },
-  { path: "/todos", element: 'input[type="email"]', landsOn: "/sign-in?redirectTo=%2Ftodos" },
+  { path: "/", element: "button", landsOn: "/sign-in?redirectTo=%2F" },
+  { path: "/todos", element: "button", landsOn: "/sign-in?redirectTo=%2Ftodos" },
   { path: "/no-such-page", element: "h2", landsOn: "/no-such-page" },
 ];
 

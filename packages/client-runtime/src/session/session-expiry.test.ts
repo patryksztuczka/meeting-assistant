@@ -5,7 +5,7 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 
 import { ApiOrigin } from "../api-origin/index.ts";
 import { clientLayer } from "../atom-runtime/index.ts";
-import { SignInMethodsHttpClientLayer } from "../identity/index.ts";
+import { McpClientDirectoryHttpLayer } from "../identity/index.ts";
 import { todos, TodosHttpClientLayer } from "../todos/index.ts";
 import { onSessionExpired, sessionExpiries } from "./session-expiry.ts";
 
@@ -29,7 +29,7 @@ const registryAnswering = (status: number, body: string) =>
         initialValues: [
           Atom.initialValue(
             clientLayer,
-            Layer.mergeAll(TodosHttpClientLayer, SignInMethodsHttpClientLayer).pipe(
+            Layer.mergeAll(TodosHttpClientLayer, McpClientDirectoryHttpLayer).pipe(
               Layer.provide([ApiOrigin.layer("http://api.test"), apiAnswering(status, body)]),
             ),
           ),

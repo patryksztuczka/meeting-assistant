@@ -2,18 +2,14 @@ import { createBrowserRouter } from "react-router";
 import type { RouteObject } from "react-router";
 
 import {
-  CheckEmailPage,
   ConsentPage,
-  EmailVerifiedPage,
-  ForgotPasswordPage,
   redirectSignedIn,
   requireSession,
-  ResetPasswordPage,
   SignInPage,
-  SignUpPage,
 } from "../features/auth/index.ts";
 import { HomePage } from "../features/home/index.ts";
 import { TodosPage } from "../features/todos/index.ts";
+import { devSignIn } from "../runtime.ts";
 import { AppLayout } from "./app-layout.tsx";
 import { NotFoundPage, RouteError } from "./route-error.tsx";
 import { SignedInLayout } from "./signed-in-layout.tsx";
@@ -38,12 +34,11 @@ export const routes: Array<RouteObject> = [
     children: [
       {
         children: [
-          { path: "sign-in", loader: redirectSignedIn, element: <SignInPage /> },
-          { path: "sign-up", loader: redirectSignedIn, element: <SignUpPage /> },
-          { path: "check-email", element: <CheckEmailPage /> },
-          { path: "email-verified", element: <EmailVerifiedPage /> },
-          { path: "forgot-password", element: <ForgotPasswordPage /> },
-          { path: "reset-password", element: <ResetPasswordPage /> },
+          {
+            path: "sign-in",
+            loader: redirectSignedIn,
+            element: <SignInPage devSignIn={devSignIn} />,
+          },
           { middleware: [requireSession], element: <SignedInLayout />, children: privateRoutes },
           { path: "*", element: <NotFoundPage /> },
         ],
