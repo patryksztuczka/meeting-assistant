@@ -29,7 +29,7 @@ _Avoid_: Speaker identification, attribution, diarization
 ### Removing it
 
 **Delete**:
-Removing a Meeting's Recording, Transcript and Segments for good, all at once, when the Retention period ends or when someone deletes the Meeting. Search no longer finds it and there is no undo.
+Removing a Meeting with its Recording, Transcript and Segments for good, all at once, when the Retention period has passed since the Meeting ended or when its Owner or an Admin deletes it. Never while a Bot Session of the Meeting is active. Search and reads no longer find it and there is no undo (Transcripts ADR 0001).
 _Avoid_: Remove, archive, purge, hide
 
 ### Borrowed terms

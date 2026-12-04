@@ -63,7 +63,7 @@ When a recording Notetaker leaves a meeting on its own: it has been alone too lo
 _Avoid_: Exit rules, auto-leave, stop conditions
 
 **Retention period**:
-How long a Meeting's Recording and Transcript are kept before Transcripts deletes them.
+How long after a Meeting ends its Recording and Transcript are kept before Transcripts deletes them, 90 days unless an Admin sets it. An Ad-hoc Meeting ends when its last Bot Session does.
 _Avoid_: TTL, expiry, retention days, lifetime
 
 ### Borrowed terms
