@@ -12,6 +12,28 @@ Your browser then goes back to the assistant. It acts as you: it sees only the m
 
 For a task that takes several steps, such as "list this week's meetings and tell me which ones have no Transcript", the assistant can write a short program and run it with the `execute` tool instead of calling each tool in turn. The program can do only what the assistant could do through its other tools, runs in a sandbox, and stops after 10 seconds.
 
+## What to ask
+
+Talk to the assistant the way you would to a colleague who has your meeting notes. Some requests to start with:
+
+> Which of my meetings this week will get a Notetaker?
+>
+> Skip the Notetaker for Friday's 1:1 with Ana.
+>
+> Send a Notetaker to https://meet.google.com/abc-defg-hij
+>
+> Did the Notetaker get into my 10:00 meeting?
+>
+> Summarise yesterday's planning meeting and list who agreed to do what.
+>
+> Save the transcript of my last meeting as `daily.md`.
+>
+> What did we decide about the budget in November?
+
+[Notetakers and Transcripts](meetings.md) has the rest, and [Running your Organization](organization.md) has the requests only an Admin can make.
+
+Only Members of the Organization can use the tools. If the assistant says you are not a Member, you probably joined your Microsoft 365 organization recently: you become a Member after the next directory sync, which runs once a day.
+
 ## Say no
 
 Choose **Deny** on the same screen. The assistant gets nothing and goes back to where it started.

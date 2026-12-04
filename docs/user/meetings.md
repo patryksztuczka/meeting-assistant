@@ -18,6 +18,19 @@ Once the Notetaker is in the meeting, calendar changes no longer move it. Privat
 
 If nobody let the Notetaker in, or it failed to join, and the meeting then moves to a later time, a new Notetaker comes at the new time.
 
+## What the Notetaker does in a meeting
+
+The Notetaker joins as a guest, under its Owner's name: "Alice Smith Notetaker" unless an Admin changed the name template. Accents are dropped and symbols Teams does not allow become spaces, so "Łucja Nowak-Kowalska (PM)" joins as "Lucja Nowak-Kowalska PM Notetaker". Its camera and microphone are off, and it never speaks.
+
+1. **It waits in the lobby.** Someone in the meeting has to let it in. In Teams it may be listed under **Suspected threats** or **Unverified**, because Teams marks it as a bot or as someone not signed in. It waits up to 30 minutes, the Organization's Lobby timeout.
+2. **It says why it is there.** Once let in, it writes "Recording a transcript for Alice Smith" in the meeting chat.
+3. **It records** the meeting's audio and notes who is speaking, from the names the meeting shows.
+4. **It leaves** when everyone else has been gone for 2 minutes, when the meeting ends, after 4 hours of recording, or when someone removes it. Then it starts on the Transcript.
+
+If its connection drops, it rejoins on its own and may wait in the lobby again. An Admin can change the name template, the Lobby timeout and the times above for everyone ([Running your Organization](organization.md#change-the-organization-policy)).
+
+If nobody lets it in within the Lobby timeout, or someone refuses it, it leaves and the meeting has no Transcript. Its history then says "Nobody let the Notetaker in within 30 min." If you still want the meeting recorded, send a Notetaker again by link while the meeting is on.
+
 ## Choose which meetings get a Notetaker
 
 Your Bot Policy decides which of the meetings you own get a Notetaker:
@@ -30,7 +43,11 @@ Until you choose, the Organization's Default Bot Policy applies.
 
 > Only send Notetakers to meetings I organize.
 >
+> Never send a Notetaker to my meetings.
+>
 > Go back to the Organization's default for Notetakers.
+
+**none** is how you stop the Notetaker for good. It covers every meeting you own, including invitations from outside the Organization that made you the Owner, until you choose again. It does nothing for meetings someone else owns: the Notetaker there follows their Bot Policy.
 
 Your meetings in the next 14 days follow the new choice before your assistant answers.
 
@@ -46,7 +63,7 @@ Paste the meeting's join link into your assistant and ask it to send a Notetaker
 
 > Send a Notetaker to https://teams.microsoft.com/meet/1234567890?p=abc
 
-The Notetaker joins as a guest named after you, for example "Alice Smith Notetaker", and waits in the lobby. Someone in the meeting has to let it in. Once it is in, it records until everyone else has left, the meeting ends, or it has recorded for 4 hours.
+The Notetaker joins at once, named after you, and waits in the lobby for someone to let it in ([What the Notetaker does in a meeting](#what-the-notetaker-does-in-a-meeting)).
 
 Sending the same link again while the Notetaker is still there does nothing new. Your assistant gets back the meeting it already sent to.
 
