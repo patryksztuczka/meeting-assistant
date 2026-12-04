@@ -440,16 +440,57 @@ describe("CalendarEventStore on Postgres", () => {
         assert.deepStrictEqual(yield* store.copyRefs(inside.iCalUId), [
           { memberId: ana, graphEventId: inside.id(ana) },
         ]);
-        assert.deepStrictEqual(
-          (yield* store.revisions(window)).filter(({ iCalUId }) =>
-            [inside.iCalUId, outside.iCalUId, gone.iCalUId].includes(iCalUId),
-          ),
-          [
-            { iCalUId: inside.iCalUId, revision: 1 },
-            { iCalUId: gone.iCalUId, revision: 2 },
-          ].toSorted((a, b) => a.iCalUId.localeCompare(b.iCalUId)),
-        );
       }),
+    );
+
+    it.effect(
+      "lists the revisions of groups with a copy starting within a window, tombstones too, as plans are",
+      () =>
+        Effect.gen(function* () {
+          const store = yield* CalendarEventStore;
+          const underWay = fresh();
+          const starting = fresh();
+          const gone = fresh();
+          const later = fresh();
+
+          const copy = (group: ReturnType<typeof fresh>, startsAt: string, endsAt: string) =>
+            upsert(
+              event({
+                iCalUId: group.iCalUId,
+                graphEventId: group.id(ana),
+                startsAt: at(startsAt),
+                endsAt: at(endsAt),
+              }),
+              "a",
+            );
+
+          yield* store.apply(
+            ana,
+            [
+              copy(underWay, "2026-12-11T09:30:00.000Z", "2026-12-11T10:30:00.000Z"),
+              copy(starting, "2026-12-11T10:00:00.000Z", "2026-12-11T10:15:00.000Z"),
+              copy(gone, "2026-12-11T10:30:00.000Z", "2026-12-11T10:45:00.000Z"),
+              copy(later, "2026-12-11T12:00:00.000Z", "2026-12-11T13:00:00.000Z"),
+            ],
+            now,
+          );
+          yield* store.apply(ana, [remove(gone.id(ana))], now);
+
+          const window = {
+            from: at("2026-12-11T10:00:00.000Z"),
+            to: at("2026-12-11T12:00:00.000Z"),
+          };
+
+          assert.deepStrictEqual(
+            (yield* store.revisions(window)).filter(({ iCalUId }) =>
+              [underWay, starting, gone, later].some((group) => group.iCalUId === iCalUId),
+            ),
+            [
+              { iCalUId: starting.iCalUId, revision: 1 },
+              { iCalUId: gone.iCalUId, revision: 2 },
+            ].toSorted((a, b) => a.iCalUId.localeCompare(b.iCalUId)),
+          );
+        }),
     );
 
     it.effect("forgets copies that ended before a time, and their empty groups", () =>

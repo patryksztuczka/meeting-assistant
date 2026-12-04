@@ -429,7 +429,7 @@ const CalendarEventRepositoryLayer = Layer.effect(
         select "g"."iCalUId", "g"."revision" from "calendar_event_groups" "g"
         where exists (
           select 1 from "calendar_events" "e"
-          where "e"."iCalUId" = "g"."iCalUId" and "e"."startsAt" < ${to} and "e"."endsAt" > ${from}
+          where "e"."iCalUId" = "g"."iCalUId" and "e"."startsAt" >= ${from} and "e"."startsAt" < ${to}
         )
         order by "g"."iCalUId"
       `,
