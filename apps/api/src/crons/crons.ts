@@ -1,6 +1,7 @@
 import { CalendarSyncService } from "@meeting-assistant/core/calendar";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { ConnectionService } from "@meeting-assistant/core/organization";
+import { DeletionService } from "@meeting-assistant/core/transcripts";
 import { Effect } from "effect";
 
 const wakeOverdueBotSessions = MeetingsService.use((meetings) => meetings.wakeOverdue).pipe(
@@ -29,12 +30,19 @@ const requestDirectorySync = ConnectionService.use(
   (connections) => connections.requestDirectorySync,
 );
 
+const deleteExpiredMeetings = DeletionService.use((deletion) => deletion.deleteExpired).pipe(
+  Effect.tap((deleted) =>
+    Effect.logInfo("Meetings past the Retention period deleted", { deleted }),
+  ),
+  Effect.asVoid,
+);
+
 export interface Cron {
   readonly expression: string;
   readonly run: Effect.Effect<
     void,
     never,
-    CalendarSyncService | ConnectionService | MeetingsService
+    CalendarSyncService | ConnectionService | DeletionService | MeetingsService
   >;
 }
 
@@ -43,4 +51,5 @@ export const crons: ReadonlyArray<Cron> = [
   { expression: "*/5 * * * *", run: reconcileNear },
   { expression: "7 * * * *", run: reconcileFar },
   { expression: "23 3 * * *", run: requestDirectorySync },
+  { expression: "41 2 * * *", run: deleteExpiredMeetings },
 ];
