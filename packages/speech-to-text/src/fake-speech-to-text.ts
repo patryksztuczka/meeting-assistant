@@ -6,9 +6,9 @@ import type {
 } from "@meeting-assistant/core/transcripts";
 import { Array, Effect, Layer, Option, Stream } from "effect";
 
-const TURN_MS = 10_000;
+const TURN_MS = 4_000;
 
-const LABELS = ["A", "B"] as const;
+const CYCLE = [Option.some("A"), Option.some("B"), Option.none<string>()] as const;
 
 export interface HeardAudio {
   readonly durationMs: number;
@@ -18,12 +18,14 @@ export interface HeardAudio {
 export type FakeScript = (heard: HeardAudio) => SpeechToTextResult;
 
 const turnsOfTwoLabels: FakeScript = (heard) => {
-  const utterances = Array.makeBy(Math.max(1, Math.ceil(heard.durationMs / TURN_MS)), (turn) => ({
-    startMs: turn * TURN_MS,
-    endMs: Math.min((turn + 1) * TURN_MS, heard.durationMs),
-    text: `Scripted speech ${turn + 1}.`,
-    speakerLabel: Option.some(LABELS[turn % LABELS.length] ?? "A"),
-  })) satisfies ReadonlyArray<Utterance>;
+  const utterances = Array.makeBy(Math.max(1, Math.ceil(heard.durationMs / TURN_MS)), (turn) =>
+    Option.map(CYCLE[turn % CYCLE.length] ?? Option.none<string>(), (label) => ({
+      startMs: turn * TURN_MS,
+      endMs: Math.min((turn + 1) * TURN_MS, heard.durationMs),
+      text: `Scripted speech ${turn + 1}.`,
+      speakerLabel: Option.some(label),
+    })),
+  ).flatMap(Option.toArray) satisfies ReadonlyArray<Utterance>;
 
   return {
     utterances,

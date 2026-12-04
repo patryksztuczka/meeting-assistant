@@ -34,25 +34,31 @@ describe("FakeSpeechToText", () => {
     ),
   );
 
-  it.effect("by default speaks in turns of two labels across the whole audio", () =>
-    Effect.gen(function* () {
-      const speechToText = yield* SpeechToText;
+  it.effect(
+    "by default speaks in the fake meeting's cycle: A for 4 s, B for 4 s, then silence",
+    () =>
+      Effect.gen(function* () {
+        const speechToText = yield* SpeechToText;
 
-      const result = yield* speechToText.transcribe(audio(25_000, Stream.make(new Uint8Array(1))));
+        const result = yield* speechToText.transcribe(
+          audio(26_000, Stream.make(new Uint8Array(1))),
+        );
 
-      assert.deepStrictEqual(
-        result.utterances.map(({ startMs, endMs, speakerLabel }) => ({
-          startMs,
-          endMs,
-          speakerLabel: Option.getOrNull(speakerLabel),
-        })),
-        [
-          { startMs: 0, endMs: 10_000, speakerLabel: "A" },
-          { startMs: 10_000, endMs: 20_000, speakerLabel: "B" },
-          { startMs: 20_000, endMs: 25_000, speakerLabel: "A" },
-        ],
-      );
-    }).pipe(Effect.provide(FakeSpeechToText.layer)),
+        assert.deepStrictEqual(
+          result.utterances.map(({ startMs, endMs, speakerLabel }) => ({
+            startMs,
+            endMs,
+            speakerLabel: Option.getOrNull(speakerLabel),
+          })),
+          [
+            { startMs: 0, endMs: 4_000, speakerLabel: "A" },
+            { startMs: 4_000, endMs: 8_000, speakerLabel: "B" },
+            { startMs: 12_000, endMs: 16_000, speakerLabel: "A" },
+            { startMs: 16_000, endMs: 20_000, speakerLabel: "B" },
+            { startMs: 24_000, endMs: 26_000, speakerLabel: "A" },
+          ],
+        );
+      }).pipe(Effect.provide(FakeSpeechToText.layer)),
   );
 
   it.effect("fails for a passing reason when the audio cannot be read", () =>
