@@ -1,0 +1,12 @@
+{
+  "name": "@boberstack/domain",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@boberstack/capability": "workspace:*",
+    "effect": "catalog:"
+  }
+}
