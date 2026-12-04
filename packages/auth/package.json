@@ -5,6 +5,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "scripts": {
+    "test": "vp test"
+  },
   "dependencies": {
     "@alchemy.run/better-auth": "catalog:",
     "@better-auth/mcp": "1.7.14",
@@ -14,5 +17,9 @@
     "alchemy": "catalog:",
     "better-auth": "catalog:",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "vite-plus": "catalog:"
   }
 }
