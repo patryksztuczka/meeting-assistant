@@ -1134,7 +1134,10 @@ describe("MeetingStore on Postgres", () => {
 
         const replanned = yield* applied(
           store,
-          planWrite(iCalUId, planned(link), { expectedVersion: Option.some(1) }),
+          planWrite(iCalUId, planned(link), {
+            expectedVersion: Option.some(1),
+            at: at("2027-02-01T08:05:00.000Z"),
+          }),
         );
 
         const meeting = Option.getOrThrow(yield* store.findMeeting(alice, plannedMeetingId(first)));
