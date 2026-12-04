@@ -37,4 +37,6 @@ export {
 
 export { TranscriptsService } from "./transcripts.service.ts";
 
-export type { RenderedTranscript, TranscriptsServiceApi } from "./transcripts.service.ts";
+export type { RenderedTranscript } from "./transcript-render.ts";
+
+export type { TranscriptsServiceApi } from "./transcripts.service.ts";
