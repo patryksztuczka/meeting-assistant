@@ -23,6 +23,9 @@
       "path": "packages/mail"
     },
     {
+      "path": "packages/speech-to-text"
+    },
+    {
       "path": "packages/ui"
     },
     {
