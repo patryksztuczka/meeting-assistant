@@ -7,7 +7,7 @@ const PART = /^\/v1\/attempts\/(?<attempt>\d+)\/(?<kind>chunks|speakers)\/(?<seq
 
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 
-export const startReceiver = ({ host, port, out, unavailable }) => {
+export const startReceiver = ({ host, port, out, unavailable, staleChunksFrom = Infinity }) => {
   let refusalsLeft = unavailable;
   mkdirSync(out, { recursive: true });
 
@@ -27,6 +27,12 @@ export const startReceiver = ({ host, port, out, unavailable }) => {
     const seq = Number(part.seq);
     const directory = join(out, `attempt-${part.attempt}`, part.kind);
     mkdirSync(directory, { recursive: true });
+
+    if (part.kind === "chunks" && seq >= staleChunksFrom) {
+      emit({ kind: "stale", url: request.url });
+
+      return 409;
+    }
 
     if (part.kind === "chunks") {
       const file = join(directory, `${part.seq.padStart(6, "0")}.ogg`);
@@ -87,6 +93,7 @@ if (import.meta.main) {
       port: { type: "string", default: "8787" },
       out: { type: "string", default: ".scratch/bot-reports" },
       unavailable: { type: "string", default: "0" },
+      "stale-chunks-from": { type: "string" },
     },
   });
 
@@ -95,6 +102,7 @@ if (import.meta.main) {
     port: Number(values.port),
     out: values.out,
     unavailable: Number(values.unavailable),
+    staleChunksFrom: Number(values["stale-chunks-from"] ?? Infinity),
   });
 
   process.on("SIGTERM", () => server.close());

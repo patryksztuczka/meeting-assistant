@@ -36,6 +36,7 @@ const MEETING_ENDS_AFTER_SECONDS = 15;
 const ReceiverEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("listening"), port: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("refused"), url: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("stale"), url: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("report"), ...BotReportEnvelope.fields }),
   Schema.Struct({
     kind: Schema.Literal("chunk"),
@@ -58,6 +59,15 @@ type ReceiverEvent = typeof ReceiverEvent.Type;
 
 const decodeEvent = Schema.decodeUnknownEffect(Schema.fromJsonString(ReceiverEvent));
 
+const BotLogLine = Schema.Struct({ level: Schema.String, message: Schema.Unknown });
+
+const decodeLogLine = Schema.decodeUnknownEffect(Schema.fromJsonString(BotLogLine));
+
+interface RunOptions {
+  readonly fakeMeetingUrl: string;
+  readonly staleChunksFrom?: number;
+}
+
 const botDirectory = Effect.map(Path.Path, (path) => path.resolve(import.meta.dirname, ".."));
 
 const ImageBuilt = Layer.effectDiscard(
@@ -75,7 +85,7 @@ const ImageBuilt = Layer.effectDiscard(
   }),
 ).pipe(Layer.provideMerge(NodeServices.layer));
 
-const startReceiver = (out: string) =>
+const startReceiver = (out: string, staleChunksFrom: number | undefined) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const log = yield* Ref.make<ReadonlyArray<ReceiverEvent>>([]);
@@ -92,6 +102,9 @@ const startReceiver = (out: string) =>
           out,
           "--unavailable",
           String(REFUSED_FIRST_REQUESTS),
+          ...(staleChunksFrom === undefined
+            ? []
+            : ["--stale-chunks-from", String(staleChunksFrom)]),
         ],
         { cwd: yield* botDirectory, stderr: "inherit" },
       ),
@@ -159,13 +172,14 @@ const measureVolumes = (out: string) =>
     }));
   });
 
-const runBot = (fakeMeetingUrl: string) =>
+const runBot = ({ fakeMeetingUrl, staleChunksFrom }: RunOptions) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const out = yield* fs.makeTempDirectoryScoped({ prefix: "bot-it-" });
-    const receiver = yield* startReceiver(out);
+    const receiver = yield* startReceiver(out, staleChunksFrom);
+    const logs = yield* Ref.make<ReadonlyArray<typeof BotLogLine.Type>>([]);
     const { port } = yield* receiver.waitFor(isKind("listening"));
     const name = `meeting-assistant-bot-it-${yield* Random.nextIntBetween(1000, 9999)}`;
     const now = yield* DateTime.now;
@@ -212,18 +226,33 @@ const runBot = (fakeMeetingUrl: string) =>
           `REPORT_ORIGIN=http://host.docker.internal:${port}`,
           IMAGE,
         ],
-        { stdout: "inherit", stderr: "inherit" },
+        { stderr: "inherit" },
       ),
     );
 
-    return { bot, name, out, receiver };
+    yield* bot.stdout.pipe(
+      Stream.decodeText,
+      Stream.splitLines,
+      Stream.runForEach((line) =>
+        decodeLogLine(line).pipe(
+          Effect.flatMap((logLine) => Ref.update(logs, (lines) => [...lines, logLine])),
+          Effect.ignore,
+        ),
+      ),
+      Effect.forkScoped,
+    );
+
+    return { bot, name, out, receiver, logs };
   });
 
 layer(ImageBuilt, { excludeTestServices: true })("the Bot image in the fake meeting", (it) => {
   it.effect("joins, records, reports and leaves on SIGTERM", () =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const { bot, name, out, receiver } = yield* runBot("file:///fake/fake-meeting.html");
+
+      const { bot, name, out, receiver } = yield* runBot({
+        fakeMeetingUrl: "file:///fake/fake-meeting.html",
+      });
 
       yield* receiver.waitFor(isChunk(1));
 
@@ -291,9 +320,9 @@ layer(ImageBuilt, { excludeTestServices: true })("the Bot image in the fake meet
 
   it.effect("leaves on its own when the meeting ends", () =>
     Effect.gen(function* () {
-      const { bot, receiver } = yield* runBot(
-        `file:///fake/fake-meeting.html?end=${MEETING_ENDS_AFTER_SECONDS}`,
-      );
+      const { bot, receiver } = yield* runBot({
+        fakeMeetingUrl: `file:///fake/fake-meeting.html?end=${MEETING_ENDS_AFTER_SECONDS}`,
+      });
 
       assert.strictEqual(
         yield* bot.exitCode,
@@ -303,6 +332,32 @@ layer(ImageBuilt, { excludeTestServices: true })("the Bot image in the fake meet
 
       const left = yield* receiver.waitFor(isLeft);
       assert.deepStrictEqual(left.report, BotReport.cases.Left.make({ reason: "meeting_ended" }));
+    }),
+  );
+
+  it.effect("logs no error when the last Audio Chunk is refused after it was stopped", () =>
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+      const { bot, name, receiver, logs } = yield* runBot({
+        fakeMeetingUrl: "file:///fake/fake-meeting.html",
+        staleChunksFrom: 2,
+      });
+
+      yield* receiver.waitFor(isChunk(1));
+      yield* spawner.exitCode(ChildProcess.make("docker", ["kill", "--signal", "TERM", name]));
+
+      assert.strictEqual(yield* bot.exitCode, 0, "the Bot did not exit cleanly after SIGTERM");
+
+      const events = yield* Ref.get(receiver.log);
+      const errors = (yield* Ref.get(logs)).filter(({ level }) => level === "ERROR");
+
+      assert.isAtLeast(
+        events.filter(isKind("stale")).length,
+        1,
+        "the last Audio Chunk was refused",
+      );
+      assert.deepStrictEqual(errors, []);
     }),
   );
 });

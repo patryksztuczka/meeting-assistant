@@ -172,6 +172,11 @@ export const runBot = Effect.fn("Bot.run")(function* (run: BotRun) {
     yield* setSpeakerWatch(page, false).pipe(Effect.ignore);
     yield* active.value.capture.stop;
     yield* Fiber.join(active.value.uploads).pipe(
+      Effect.catchTag("StaleAttemptError", (error) =>
+        Effect.logInfo("Audio Chunk refused; this attempt no longer records", {
+          attempt: error.attempt,
+        }),
+      ),
       Effect.tapError((error) => Effect.logError("Upload stopped early", { error })),
       Effect.ignore,
     );
