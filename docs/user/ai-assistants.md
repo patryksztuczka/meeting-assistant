@@ -1,6 +1,6 @@
 # Connecting an AI assistant
 
-meeting-assistant is used through an AI assistant that supports MCP, such as Claude or Cursor. For now the assistant can read and change your todos; meeting transcripts come later.
+meeting-assistant is used through an AI assistant that supports MCP, such as Claude or Cursor. Through it you send a Notetaker to a meeting, follow what it did and get the Transcript afterwards ([Meetings and Transcripts](meetings.md)). The assistant can also read and change your todos.
 
 ## Connect
 
@@ -8,9 +8,9 @@ meeting-assistant is used through an AI assistant that supports MCP, such as Cla
 2. The assistant opens the app in your browser. Sign in if you are not signed in yet.
 3. The app shows which assistant is asking and what it will be able to do. Choose **Allow**.
 
-Your browser then goes back to the assistant, and it can list, add, change and remove your todos. It acts as you and sees only your todos.
+Your browser then goes back to the assistant. It acts as you: it sees only your meetings, Transcripts and todos, and it can send and cancel Notetakers and change your todos.
 
-For a task that takes several steps, such as "mark every todo about the trip as done", the assistant can write a short program and run it with the `execute` tool instead of calling each tool in turn. The program runs in a sandbox with no access to anything but your todos, and stops after 10 seconds.
+For a task that takes several steps, such as "list this week's meetings and tell me which ones have no Transcript", the assistant can write a short program and run it with the `execute` tool instead of calling each tool in turn. The program can do only what the assistant could do through its other tools, runs in a sandbox, and stops after 10 seconds.
 
 ## Say no
 
