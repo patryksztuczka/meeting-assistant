@@ -24,7 +24,6 @@ const SIGNED_OUT_API = new Map([["/api/auth/get-session", null]]);
 
 const PAGES = [
   { path: "/", element: "button", landsOn: "/sign-in?redirectTo=%2F" },
-  { path: "/todos", element: "button", landsOn: "/sign-in?redirectTo=%2Ftodos" },
   { path: "/no-such-page", element: "h2", landsOn: "/no-such-page" },
 ];
 

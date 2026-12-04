@@ -206,45 +206,39 @@ describe("McpLayer with access tokens", () => {
     }),
   );
 
-  it.effect(
-    "lists the Organization, Members, Meetings, Transcripts and Todos tools and code mode",
-    () =>
-      Effect.gen(function* () {
-        const handler = yield* serve(AuthWithAccessTokens);
+  it.effect("lists the Organization, Members, Meetings and Transcripts tools and code mode", () =>
+    Effect.gen(function* () {
+      const handler = yield* serve(AuthWithAccessTokens);
 
-        const { result } = yield* read(
-          ToolList,
-          yield* send(handler, listTools("Bearer alice-token")),
-        );
+      const { result } = yield* read(
+        ToolList,
+        yield* send(handler, listTools("Bearer alice-token")),
+      );
 
-        assert.deepStrictEqual(
-          result.tools.map((tool) => tool.name),
-          [
-            "connectMicrosoftTenant",
-            "getOrgPolicy",
-            "setOrgPolicy",
-            "setMemberRole",
-            "listMembers",
-            "setMyBotPolicy",
-            "sendBot",
-            "cancelBot",
-            "getMeeting",
-            "listMeetings",
-            "skipMeeting",
-            "shareMeeting",
-            "unshareMeeting",
-            "deleteMeeting",
-            "getTranscript",
-            "searchTranscripts",
-            "listTodos",
-            "createTodo",
-            "updateTodo",
-            "removeTodo",
-            "search",
-            "execute",
-          ],
-        );
-      }),
+      assert.deepStrictEqual(
+        result.tools.map((tool) => tool.name),
+        [
+          "connectMicrosoftTenant",
+          "getOrgPolicy",
+          "setOrgPolicy",
+          "setMemberRole",
+          "listMembers",
+          "setMyBotPolicy",
+          "sendBot",
+          "cancelBot",
+          "getMeeting",
+          "listMeetings",
+          "skipMeeting",
+          "shareMeeting",
+          "unshareMeeting",
+          "deleteMeeting",
+          "getTranscript",
+          "searchTranscripts",
+          "search",
+          "execute",
+        ],
+      );
+    }),
   );
 
   it.effect("runs a tool for the Current User the access token names", () =>

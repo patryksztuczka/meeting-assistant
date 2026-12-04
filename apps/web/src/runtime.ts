@@ -2,15 +2,11 @@ import { ApiOrigin } from "@meeting-assistant/client-runtime/api-origin";
 import { clientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
 import type { ClientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
 import { McpClientDirectoryHttpLayer } from "@meeting-assistant/client-runtime/identity";
-import { TodosHttpClientLayer } from "@meeting-assistant/client-runtime/todos";
 import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Atom } from "effect/reactivity";
 
-const WebClientLayer: ClientLayer = Layer.mergeAll(
-  TodosHttpClientLayer,
-  McpClientDirectoryHttpLayer,
-).pipe(
+const WebClientLayer: ClientLayer = McpClientDirectoryHttpLayer.pipe(
   Layer.provide(ApiOrigin.layer(globalThis.location.origin)),
   Layer.provide(FetchHttpClient.layer),
 );

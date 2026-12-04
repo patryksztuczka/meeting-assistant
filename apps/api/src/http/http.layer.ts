@@ -7,7 +7,6 @@ import { HttpApiBuilder, HttpApiScalar } from "effect/http-api";
 import { MeetingsCapabilities } from "../capabilities/meetings.capabilities.ts";
 import { MembersCapabilities } from "../capabilities/members.capabilities.ts";
 import { OrganizationCapabilities } from "../capabilities/organization.capabilities.ts";
-import { TodosCapabilities } from "../capabilities/todos.capabilities.ts";
 import { TranscriptsCapabilities } from "../capabilities/transcripts.capabilities.ts";
 import { AdminConsentHttpLayer } from "./admin-consent.http.ts";
 import { GraphNotificationsHttpLayer } from "./graph-notifications.http.ts";
@@ -18,7 +17,6 @@ export const HttpLayer = Layer.mergeAll(
   HttpApiBuilder.layer(Api, { openapiPath: "/api/openapi.json" }).pipe(
     Layer.provide([
       HealthHttpLayer,
-      toHttpApiHandlers(Api, "todos", TodosCapabilities),
       toHttpApiHandlers(Api, "organization", OrganizationCapabilities),
       toHttpApiHandlers(Api, "members", MembersCapabilities),
       toHttpApiHandlers(Api, "meetings", MeetingsCapabilities),

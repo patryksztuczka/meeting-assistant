@@ -182,16 +182,18 @@ async function main() {
     return `${DEMO_MEMBER.email} signed in through the dev sign-in`;
   });
 
-  await check(results, "todos api", async () => {
+  await check(results, "meetings api", async () => {
     if (session === undefined) fail("skipped: no session");
 
-    const todos = await request(`${state.urls.web}/api/todos`, {
+    const meetings = await request(`${state.urls.web}/api/meetings`, {
       headers: { cookie: session },
     });
 
-    if (todos.status !== 200) fail(`GET /api/todos answered ${String(todos.status)} ${todos.body}`);
+    if (meetings.status !== 200) {
+      fail(`GET /api/meetings answered ${String(meetings.status)} ${meetings.body}`);
+    }
 
-    return `GET /api/todos as demo → 200, ${String(JSON.parse(todos.body).todos.length)} todo(s)`;
+    return `GET /api/meetings as demo → 200, ${String(JSON.parse(meetings.body).meetings.length)} meeting(s)`;
   });
 
   for (const result of results) {

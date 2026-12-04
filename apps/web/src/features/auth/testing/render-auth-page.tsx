@@ -2,7 +2,6 @@ import { RegistryProvider } from "@effect/atom-react";
 import { clientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
 import { McpClientDirectory, McpClientProfile } from "@meeting-assistant/client-runtime/identity";
 import type { McpClientDirectoryApi } from "@meeting-assistant/client-runtime/identity";
-import { TodosClient } from "@meeting-assistant/client-runtime/todos";
 import { render } from "@testing-library/react";
 import { Effect, Layer, Option } from "effect";
 import { Atom } from "effect/reactivity";
@@ -27,10 +26,7 @@ export const unnamedMcpClient: McpClientDirectoryApi["profileOf"] = (clientId) =
   Effect.succeed(new McpClientProfile({ clientId, name: Option.none() }));
 
 const clientsFor = (profileOf: McpClientDirectoryApi["profileOf"]) =>
-  Layer.mergeAll(
-    Layer.succeed(McpClientDirectory, McpClientDirectory.of({ profileOf })),
-    Layer.mock(TodosClient, {}),
-  );
+  Layer.succeed(McpClientDirectory, McpClientDirectory.of({ profileOf }));
 
 export const renderAuthPage = (
   page: ReactElement,

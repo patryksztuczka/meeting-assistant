@@ -24,7 +24,7 @@ const LEFT_FOR_LATER = /^(?:fixup|squash|amend)! |^Merge /;
 
 const FORMAT_HINT =
   "Write <type>(<optional-scope>): <what changes and why>, for example " +
-  '"fix(api): return 404 when a todo does not exist". ' +
+  '"fix(api): return 404 when a meeting does not exist". ' +
   `The type is one of ${CONVENTIONAL_TYPES.join(", ")}; the scope is lower-case words joined by hyphens.`;
 
 function parseConventionalSubject(subject) {

@@ -7,14 +7,12 @@ import {
   DirectorySync,
   OrganizationService,
 } from "@meeting-assistant/core/organization";
-import { TodosService } from "@meeting-assistant/core/todos";
 import { DeletionService, TranscriptsService } from "@meeting-assistant/core/transcripts";
 import {
   BotPolicyRepositoryLayer,
   CalendarRepositoryLayer,
   MeetingRepositoryLayer,
   OrganizationRepositoryLayer,
-  TodoRepositoryLayer,
   TranscriptRepositoryLayer,
 } from "@meeting-assistant/database";
 import {
@@ -37,7 +35,6 @@ const OrganizationSettings = Effect.map(
 );
 
 const RepositoriesLayer = Layer.mergeAll(
-  TodoRepositoryLayer,
   MeetingRepositoryLayer,
   TranscriptRepositoryLayer,
   OrganizationRepositoryLayer,
@@ -65,7 +62,7 @@ export const SyncServicesLayer = Layer.unwrap(
   ),
 );
 
-const ServicesLayer = Layer.mergeAll(TodosService.layer, TranscriptsService.layer).pipe(
+const ServicesLayer = TranscriptsService.layer.pipe(
   Layer.provideMerge(SyncServicesLayer),
   Layer.provide(RepositoriesLayer),
 );
