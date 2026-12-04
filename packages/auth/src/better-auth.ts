@@ -76,11 +76,7 @@ export interface McpResourceServerApi {
   readonly accessTokenUserOf: (token: string) => Effect.Effect<User, AccessTokenError>;
 }
 
-interface AuthSecretOption {
-  readonly secret?: Effect.Effect<Redacted.Redacted<string>>;
-}
-
-const makeAuth = Effect.fnUntraced(function* (secretOption: AuthSecretOption) {
+const makeAuth = Effect.gen(function* () {
   const baseURL = yield* Config.String("AUTH_BASE_URL").pipe(Config.option);
   const trustedOrigins = yield* Config.String("AUTH_TRUSTED_ORIGINS").pipe(Config.withDefault(""));
   const social = yield* SocialSignIn;
@@ -106,7 +102,6 @@ const makeAuth = Effect.fnUntraced(function* (secretOption: AuthSecretOption) {
   const mcpResource = Option.map(baseURL, (origin) => new URL(MCP_PATH, origin).href);
 
   const betterAuth = yield* BetterAuth({
-    ...secretOption,
     basePath: "/api/auth",
     baseURL: Option.getOrUndefined(baseURL),
     trustedOrigins: trustedOriginsFrom(trustedOrigins),
@@ -203,15 +198,8 @@ const makeAuth = Effect.fnUntraced(function* (secretOption: AuthSecretOption) {
   };
 });
 
-export class Auth extends Context.Service<Auth, Effect.Success<ReturnType<typeof makeAuth>>>()(
+export class Auth extends Context.Service<Auth, Effect.Success<typeof makeAuth>>()(
   "meeting-assistant/auth/Auth",
 ) {
-  static readonly layer = Layer.effect(this, makeAuth({}));
-
-  static readonly layerConfig = Layer.effect(
-    this,
-    Effect.flatMap(Config.Redacted("AUTH_SECRET"), (secret) =>
-      makeAuth({ secret: Effect.succeed(secret) }),
-    ),
-  );
+  static readonly layer = Layer.effect(this, makeAuth);
 }

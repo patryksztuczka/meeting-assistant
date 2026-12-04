@@ -5,7 +5,7 @@
     "outDir": "node_modules/.cache/tsc",
     "types": ["node"]
   },
-  "include": ["alchemy.run.ts", "cloudflare.run.ts", "src"],
+  "include": ["alchemy.run.ts", "src"],
   "references": [
     {
       "path": "../api"

@@ -12,9 +12,6 @@ catalogs:
     '@alchemy.run/cloudflare':
       specifier: 2.0.0-beta.84
       version: 2.0.0-beta.84
-    '@alchemy.run/docker':
-      specifier: 2.0.0-beta.84
-      version: 2.0.0-beta.84
     '@alchemy.run/sql':
       specifier: 2.0.0-beta.84
       version: 2.0.0-beta.84
@@ -100,12 +97,6 @@ importers:
       '@alchemy.run/better-auth':
         specifier: 'catalog:'
         version: 2.0.0-beta.84(09d3561efd65614265417c5921959f28)
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.0.7(effect@4.0.7)(redis@6.3.1)
-      '@effect/sql-pg':
-        specifier: 'catalog:'
-        version: 4.0.7(effect@4.0.7)
       '@meeting-assistant/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -131,6 +122,9 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
     devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.0.7(effect@4.0.7)(redis@6.3.1)
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.0.7(effect@4.0.7)(vitest@5.0.5)
@@ -164,9 +158,6 @@ importers:
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'
         version: 2.0.0-beta.84(@effect/platform-node@4.0.7(effect@4.0.7)(redis@6.3.1))(@effect/sql-pg@4.0.7(effect@4.0.7))(@types/node@26.6.6)(@voidzero-dev/vite-plus-core@1.4.0(@types/node@26.6.6)(jiti@2.7.0)(terser@5.51.2)(typescript@7.0.2)(yaml@2.9.1))(alchemy@2.0.0-beta.84(@effect/platform-node@4.0.7(effect@4.0.7)(redis@6.3.1))(@effect/vitest@4.0.7(effect@4.0.7)(vitest@5.0.5))(@types/node@26.6.6)(@types/react@19.3.0)(effect@4.0.7)(jiti@2.7.0)(react-devtools-core@6.1.5)(terser@5.51.2)(typescript@7.0.2)(ws@8.22.0))(effect@4.0.7)(pg@8.23.1)(typescript@7.0.2)
-      '@alchemy.run/docker':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.84(alchemy@2.0.0-beta.84(@effect/platform-node@4.0.7(effect@4.0.7)(redis@6.3.1))(@effect/vitest@4.0.7(effect@4.0.7)(vitest@5.0.5))(@types/node@26.6.6)(@types/react@19.3.0)(effect@4.0.7)(jiti@2.7.0)(react-devtools-core@6.1.5)(terser@5.51.2)(typescript@7.0.2)(ws@8.22.0))(effect@4.0.7)
       '@alchemy.run/sql':
         specifier: 'catalog:'
         version: 2.0.0-beta.84(@effect/sql-pg@4.0.7(effect@4.0.7))(alchemy@2.0.0-beta.84(@effect/platform-node@4.0.7(effect@4.0.7)(redis@6.3.1))(@effect/vitest@4.0.7(effect@4.0.7)(vitest@5.0.5))(@types/node@26.6.6)(@types/react@19.3.0)(effect@4.0.7)(jiti@2.7.0)(react-devtools-core@6.1.5)(terser@5.51.2)(typescript@7.0.2)(ws@8.22.0))(effect@4.0.7)(pg@8.23.1)

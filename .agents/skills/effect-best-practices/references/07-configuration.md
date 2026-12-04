@@ -7,7 +7,7 @@
 ### config.pair: every configurable layer has `layer(options)` and `layerConfig`
 
 - `layer(options)` takes plain values. Tests use it.
-- `layerConfig` reads `Config.*` and calls `layer(options)`. Only composition roots use it (`@meeting-assistant/effect/layer-config-only-in-roots`): `apps/api/src/server.ts`, `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`, `apps/cli/src/commands/*.ts`.
+- `layerConfig` reads `Config.*` and calls `layer(options)`. Only composition roots use it (`@meeting-assistant/effect/layer-config-only-in-roots`): `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`, `apps/cli/src/commands/*.ts`.
 
 There is no global config object. A value a module needs from the deployment is a service named after what the module does with it, so the module never sees a variable name.
 
@@ -63,13 +63,12 @@ betterAuth({ secret: Redacted.value(secret) });
 
 ### config.where: where the values come from
 
-| Runtime    | Source                                                                                                                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| api server | the default `ConfigProvider` reads `process.env`; `pnpm dev` sets it through `varlock run`, and the container stack passes the container its environment                                             |
-| api Worker | on the Cloudflare host, Alchemy's Worker bridge installs a `ConfigProvider` over the Worker's `env`; `alchemy dev` and `alchemy deploy` bind the values `varlock run` put in the process environment |
-| `apps/cli` | the default `ConfigProvider` reads `process.env`; `pnpm dev` and docker compose set the local database URL                                                                                           |
-| `apps/web` | build-time `import.meta.env` values, read once in `runtime.ts` or `vite.config.ts`, never in a feature                                                                                               |
-| tests      | `layer(options)` with plain values; no `Config` at all ([12](12-test-layers-and-infrastructure.md))                                                                                                  |
+| Runtime    | Source                                                                                                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| api Worker | Alchemy's Worker bridge installs a `ConfigProvider` over the Worker's `env`; `alchemy dev` and `alchemy deploy` bind the values `varlock run` put in the process environment |
+| `apps/cli` | the default `ConfigProvider` reads `process.env`; `pnpm dev` and docker compose set the local database URL                                                                   |
+| `apps/web` | build-time `import.meta.env` values, read once in `runtime.ts` or `vite.config.ts`, never in a feature                                                                       |
+| tests      | `layer(options)` with plain values; no `Config` at all ([12](12-test-layers-and-infrastructure.md))                                                                          |
 
 A secret goes into the stack through `.env.local`, `.env.production.local` or the deploy's environment, never into a committed file.
 

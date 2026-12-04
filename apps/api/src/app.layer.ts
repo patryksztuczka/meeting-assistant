@@ -15,9 +15,6 @@ export const AppLayer = Layer.mergeAll(HttpLayer, McpLayer).pipe(
   Layer.provide(TodoRepositoryLayer),
 );
 
-export const isApiPath = (pathname: string) =>
-  pathname === "/api" || pathname.startsWith("/api/") || pathname.startsWith("/.well-known/");
-
 const isAuthPath = (pathname: string) =>
   pathname === "/api/auth" ||
   pathname.startsWith("/api/auth/") ||

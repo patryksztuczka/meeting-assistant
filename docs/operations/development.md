@@ -6,7 +6,7 @@ You need Node 26.13.0 (`.node-version`), pnpm 11.28.9 and Docker.
 
 ```sh
 pnpm install     # also installs the Git hooks
-pnpm dev         # Postgres and Mailpit in Docker, migrations, the api via node --watch, the web app via vp dev
+pnpm dev         # Postgres and Mailpit in Docker, migrations, the api Worker via alchemy dev, the web app via vp dev
 pnpm dev:doctor  # in a second terminal: checks the stack and creates and verifies demo@example.com / demo12345
 ```
 

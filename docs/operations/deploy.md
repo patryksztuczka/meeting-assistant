@@ -1,51 +1,8 @@
 # Deploy
 
-The api is a Node server in a container image that also serves the built web app (root ADR 0013). Alchemy builds the image and runs it on a Docker host: this machine, or a server you reach over SSH. The database is any Postgres the container can reach. The stack does not create it.
+The api and the built web app run as one Cloudflare Worker, `apps/infra/src/worker.ts` (root ADR 0016). It serves `/api/*` and `/.well-known/*` itself and `apps/web/dist` as static assets, and reaches Postgres through Hyperdrive. The Alchemy stack in `apps/infra/alchemy.run.ts` declares the Worker, its Hyperdrive connection and the Worker Loader that code mode runs programs in. The database is any Postgres on the internet, such as Neon, Supabase or RDS. The stack does not create it.
 
-The template also ships a Cloudflare host. A project keeps one of the two; the `keep-or-cut` skill deletes the other.
-
-## Container
-
-### Point it at a database
-
-Create a Postgres database and put its connection string in `.env.production.local`, which is gitignored:
-
-```sh
-DATABASE_URL=postgres://user:password@host:5432/app
-```
-
-The container connects to that URL, so the host must be reachable from the Docker host. In CI, set `DATABASE_URL` as a secret instead. `pnpm env:check` with `APP_ENV=production` fails while it is missing.
-
-Alchemy keeps its state in the `alchemy_*` tables of the same database, so a deploy from your laptop and one from CI see the same resources.
-
-### Choose the Docker host
-
-Without `DEPLOY_DOCKER_HOST`, the deploy runs the container on the local Docker engine. To deploy to a server, install Docker there, make sure `ssh deploy@example.com docker info` works without a password prompt, and set:
-
-```sh
-DEPLOY_DOCKER_HOST=ssh://deploy@example.com
-API_PORT=3000
-```
-
-The image is built on that server, so a laptop on a different CPU architecture needs no cross-build. The container publishes `API_PORT` (3000 by default) and has no TLS: put Caddy, Traefik or a load balancer in front of it, and set `AUTH_BASE_URL` to the public origin.
-
-### Deploy
-
-```sh
-pnpm run deploy      # plain `pnpm deploy` is a pnpm built-in
-```
-
-The deploy builds every package, applies `packages/database/migrations/` to `DATABASE_URL` with `cli db migrate` (root ADR 0011), then runs `alchemy deploy` on `apps/infra/alchemy.run.ts`. The stack generates better-auth's signing secret, builds `apps/infra/api.Dockerfile` and starts the container with `restart: unless-stopped`. It passes the container `DATABASE_URL`, the generated `AUTH_SECRET`, and the `AUTH_*`, `MAIL_*`, `GITHUB_*` and `GOOGLE_*` variables that are set. No secret goes in a committed file.
-
-`pnpm --filter @meeting-assistant/infra run destroy` removes the container and the image.
-
-### Another cloud
-
-The image runs anywhere containers run. To deploy it to a cloud, replace `Docker.Container` in `apps/infra/alchemy.run.ts` with that cloud's resource and keep the image: `GCP.Run.Service` from `@alchemy.run/gcp`, `AWS.ECS.Service` from `@alchemy.run/aws`, or the Fly, Hetzner and Kubernetes packages. Push the image to the cloud's registry with the `registry` option of `Docker.Image`. Azure has no Alchemy provider: run the image in Azure Container Apps yourself, or on AKS through `@alchemy.run/kubernetes`.
-
-## Cloudflare
-
-`apps/infra/cloudflare.run.ts` deploys the same api as one Cloudflare Worker, `apps/infra/src/worker.ts`, which serves `apps/web/dist` as static assets and reaches Postgres through Hyperdrive.
+## Connect the Cloudflare account
 
 Once per machine, add the provider to an Alchemy profile:
 
@@ -53,13 +10,33 @@ Once per machine, add the provider to an Alchemy profile:
 pnpm --filter @meeting-assistant/infra exec alchemy profile edit --add Cloudflare
 ```
 
-In CI, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead. Set `DATABASE_URL` as for the container. Then:
+In CI, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead. Alchemy keeps the stack's state on the Cloudflare account, so a deploy from your laptop and one from CI see the same resources.
+
+## Point it at a database
+
+Create a Postgres database and put its connection string in `.env.production.local`, which is gitignored:
 
 ```sh
-pnpm --filter @meeting-assistant/infra run deploy:cloudflare
+DATABASE_URL=postgres://user:password@host:5432/app
 ```
 
-`pnpm --filter @meeting-assistant/infra run dev:cloudflare` runs the Worker locally with `alchemy dev`, in place of the Node server `pnpm dev` starts. When a project keeps only the Cloudflare host, `keep-or-cut` makes these the plain `dev`, `deploy` and `destroy` scripts, so `pnpm dev` and `pnpm run deploy` use them.
+Hyperdrive connects to that URL from Cloudflare's network, so the database must accept connections from the internet. In CI, set `DATABASE_URL` as a secret instead. `pnpm env:check` with `APP_ENV=production` fails while it is missing.
+
+Set `AUTH_BASE_URL` to the Worker's public origin, so better-auth builds links and the MCP resource URL from it.
+
+## Deploy
+
+```sh
+pnpm run deploy      # plain `pnpm deploy` is a pnpm built-in
+```
+
+The deploy builds every package, applies `packages/database/migrations/` to `DATABASE_URL` with `cli db migrate` (root ADR 0011), then runs `alchemy deploy` on `apps/infra/alchemy.run.ts`. `@alchemy.run/better-auth` generates better-auth's signing secret as a stack resource. No secret goes in a committed file.
+
+`pnpm --filter @meeting-assistant/infra run destroy` removes the Worker and its bindings.
+
+## Run it locally
+
+`pnpm dev` runs the same Worker with `alchemy dev` on workerd, next to the web app's Vite server ([development](development.md)). `alchemy dev` keeps its state in `apps/infra/.alchemy/`, which Git ignores.
 
 ## Before a deploy
 
@@ -67,4 +44,4 @@ A deploy to a shared stage, `alchemy destroy`, and a deploy whose plan replaces 
 
 ## Mail transport
 
-Sign-up sends a confirmation link, so a deployed api needs a way to send mail. Only Mailpit exists today, and without a real transport the api refuses to start. Root ADR 0006 describes how to add one and set `MAIL_TRANSPORT`.
+Sign-up sends a confirmation link, so a deployed api needs a way to send mail. Only Mailpit exists today, and without a real transport the api refuses to start. Cloudflare Email Service is the natural candidate on this host. Root ADR 0006 describes how to add a transport and set `MAIL_TRANSPORT`.

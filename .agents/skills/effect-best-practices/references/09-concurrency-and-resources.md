@@ -39,7 +39,7 @@ static readonly layer = Layer.effect(
 );
 ```
 
-On the Node server, a fiber in a layer's `FiberSet` keeps running after the response and stops at shutdown. On the Cloudflare host, a fiber still running when the response is sent dies with the request. Work that must finish after the response needs the Worker's `waitUntil`, wired once in `apps/infra/src/worker.ts`.
+On the Worker, a fiber still running when the response is sent dies with the request. Work that must finish after the response needs the Worker's `waitUntil`, wired once in `apps/infra/src/worker.ts`.
 
 v4 renames: `Effect.fork` is `Effect.forkChild`, `Effect.forkDaemon` is `Effect.forkDetach`.
 

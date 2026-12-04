@@ -39,7 +39,6 @@ const effectRules = {
     "error",
     {
       allow: [
-        "apps/api/src/server.ts",
         "apps/api/src/app.layer.ts",
         "apps/infra/src/worker.ts",
         "apps/cli/src/main.ts",
@@ -72,7 +71,7 @@ const effectRules = {
   "@meeting-assistant/effect/run-only-in-entry-points": [
     "error",
     {
-      allow: ["apps/api/src/server.ts", "apps/cli/src/main.ts", "**/vitest.global-setup.ts"],
+      allow: ["apps/cli/src/main.ts", "**/vitest.global-setup.ts"],
     },
   ],
   "@meeting-assistant/effect/service-explicit-shape": "error",
