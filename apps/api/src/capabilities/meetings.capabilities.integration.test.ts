@@ -6,6 +6,7 @@ import {
   BotNotCancellableError,
   MeetingNotFoundError,
 } from "@meeting-assistant/domain/meetings/meeting.errors";
+import { InvalidRequestError } from "@meeting-assistant/domain/system/request-validation.errors";
 import { DateTime, Effect, Schema } from "effect";
 
 import {
@@ -80,20 +81,37 @@ layer(ApiWithMembersTestLayer)("Meetings through the api", (it) => {
     }),
   );
 
-  it.effect("sendBot refuses a link that is not a Teams or Meet join link", () =>
+  it.effect("sendBot refuses a link that is not a Teams or Meet join link, and says why", () =>
+    Effect.gen(function* () {
+      const send = yield* serveApi;
+      const meetingLink = "https://zoom.us/j/1234567890";
+
+      const response = yield* send(httpRequest(alice, "POST", "/api/meetings", { meetingLink }));
+      const overMcp = yield* send(toolCall(alice, "sendBot", { meetingLink }));
+
+      assert.strictEqual(response.status, 400);
+      assert.include(
+        (yield* readJson(InvalidRequestError, response)).message,
+        "Paste a Microsoft Teams or Google Meet join link.",
+      );
+      assert.include(
+        yield* Effect.promise(() => overMcp.text()),
+        "Paste a Microsoft Teams or Google Meet join link.",
+      );
+    }),
+  );
+
+  it.effect("sendBot over HTTP says what is missing from an empty body", () =>
     Effect.gen(function* () {
       const send = yield* serveApi;
 
-      const response = yield* send(
-        httpRequest(alice, "POST", "/api/meetings", { meetingLink: "https://example.com/call" }),
-      );
-
-      const overMcp = yield* send(
-        toolCall(alice, "sendBot", { meetingLink: "https://example.com/call" }),
-      );
+      const response = yield* send(httpRequest(alice, "POST", "/api/meetings", {}));
 
       assert.strictEqual(response.status, 400);
-      assert.include(yield* Effect.promise(() => overMcp.text()), "Paste a Microsoft Teams");
+      assert.include(
+        (yield* readJson(InvalidRequestError, response)).message,
+        `Missing key\n  at ["meetingLink"]`,
+      );
     }),
   );
 

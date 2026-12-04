@@ -11,6 +11,7 @@ import { TranscriptsCapabilities } from "../capabilities/transcripts.capabilitie
 import { AdminConsentHttpLayer } from "./admin-consent.http.ts";
 import { GraphNotificationsHttpLayer } from "./graph-notifications.http.ts";
 import { HealthHttpLayer } from "./health.http.ts";
+import { RequestValidationHttpLayer } from "./request-validation.http.ts";
 import { TranscriptDownloadHttpLayer } from "./transcript-download.http.ts";
 
 export const HttpLayer = Layer.mergeAll(
@@ -22,7 +23,7 @@ export const HttpLayer = Layer.mergeAll(
       toHttpApiHandlers(Api, "meetings", MeetingsCapabilities),
       toHttpApiHandlers(Api, "transcripts", TranscriptsCapabilities),
     ]),
-    Layer.provide(HttpAuthenticationLayer),
+    Layer.provide([HttpAuthenticationLayer, RequestValidationHttpLayer]),
   ),
   TranscriptDownloadHttpLayer,
   GraphNotificationsHttpLayer,
