@@ -4,9 +4,12 @@ import { Api } from "@meeting-assistant/domain/api";
 import { Layer } from "effect";
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api";
 
+import { MeetingsCapabilities } from "../capabilities/meetings.capabilities.ts";
 import { TodosCapabilities } from "../capabilities/todos.capabilities.ts";
+import { TranscriptsCapabilities } from "../capabilities/transcripts.capabilities.ts";
 import { HealthHttpLayer } from "./health.http.ts";
 import { SignInMethodsHttpLayer } from "./sign-in-methods.http.ts";
+import { TranscriptDownloadHttpLayer } from "./transcript-download.http.ts";
 
 export const HttpLayer = Layer.mergeAll(
   HttpApiBuilder.layer(Api, { openapiPath: "/api/openapi.json" }).pipe(
@@ -14,8 +17,11 @@ export const HttpLayer = Layer.mergeAll(
       HealthHttpLayer,
       SignInMethodsHttpLayer,
       toHttpApiHandlers(Api, "todos", TodosCapabilities),
+      toHttpApiHandlers(Api, "meetings", MeetingsCapabilities),
+      toHttpApiHandlers(Api, "transcripts", TranscriptsCapabilities),
     ]),
     Layer.provide(HttpAuthenticationLayer),
   ),
+  TranscriptDownloadHttpLayer,
   HttpApiScalar.layer(Api, { path: "/api/docs" }),
 );

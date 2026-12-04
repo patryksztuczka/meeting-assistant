@@ -2,7 +2,9 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { AccessTokenUserNotFoundError, Auth } from "@meeting-assistant/auth";
 import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
+import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { TodosService } from "@meeting-assistant/core/todos";
+import { TranscriptsService } from "@meeting-assistant/core/transcripts";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
 import { Todo, TodoId, TodoTitle } from "@meeting-assistant/domain/todos/todo";
 import { TodoNotFoundError } from "@meeting-assistant/domain/todos/todo.errors";
@@ -53,6 +55,8 @@ const serve = (auth: Layer.Layer<Auth>) =>
     const { handler, dispose } = HttpRouter.toWebHandler(
       McpLayer.pipe(
         Layer.provide(TodosServiceFake),
+        Layer.provide(Layer.mock(MeetingsService)({})),
+        Layer.provide(Layer.mock(TranscriptsService)({})),
         Layer.provide(auth),
         Layer.provide(layerSubprocess().pipe(Layer.provide(NodeServices.layer))),
       ),
@@ -197,7 +201,7 @@ describe("McpLayer with access tokens", () => {
     }),
   );
 
-  it.effect("lists the Todos tools", () =>
+  it.effect("lists the Meetings, Transcripts and Todos tools and code mode", () =>
     Effect.gen(function* () {
       const handler = yield* serve(AuthWithAccessTokens);
 
@@ -208,7 +212,19 @@ describe("McpLayer with access tokens", () => {
 
       assert.deepStrictEqual(
         result.tools.map((tool) => tool.name),
-        ["listTodos", "createTodo", "updateTodo", "removeTodo", "search", "execute"],
+        [
+          "sendBot",
+          "cancelBot",
+          "getMeeting",
+          "listMeetings",
+          "getTranscript",
+          "listTodos",
+          "createTodo",
+          "updateTodo",
+          "removeTodo",
+          "search",
+          "execute",
+        ],
       );
     }),
   );

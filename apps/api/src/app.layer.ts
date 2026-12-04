@@ -1,7 +1,13 @@
 import type { Database as AuthDatabase } from "@alchemy.run/better-auth/Database";
-import { Auth, SocialSignIn } from "@meeting-assistant/auth";
+import { Auth, HmacTranscriptLinks, SocialSignIn } from "@meeting-assistant/auth";
+import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { TodosService } from "@meeting-assistant/core/todos";
-import { TodoRepositoryLayer } from "@meeting-assistant/database";
+import { TranscriptsService } from "@meeting-assistant/core/transcripts";
+import {
+  MeetingRepositoryLayer,
+  TodoRepositoryLayer,
+  TranscriptRepositoryLayer,
+} from "@meeting-assistant/database";
 import { MailpitMailer } from "@meeting-assistant/mail";
 import { Config, Effect, Layer } from "effect";
 import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
@@ -10,10 +16,12 @@ import type { SqlClient } from "effect/sql";
 import { HttpLayer } from "./http/http.layer.ts";
 import { McpLayer } from "./mcp/mcp.layer.ts";
 
-export const AppLayer = Layer.mergeAll(HttpLayer, McpLayer).pipe(
-  Layer.provide(TodosService.layer),
-  Layer.provide(TodoRepositoryLayer),
+const ServicesLayer = Layer.mergeAll(TodosService.layer, TranscriptsService.layer).pipe(
+  Layer.provideMerge(MeetingsService.layer),
+  Layer.provide([TodoRepositoryLayer, MeetingRepositoryLayer, TranscriptRepositoryLayer]),
 );
+
+export const AppLayer = Layer.mergeAll(HttpLayer, McpLayer).pipe(Layer.provide(ServicesLayer));
 
 const isAuthPath = (pathname: string) =>
   pathname === "/api/auth" ||
@@ -43,7 +51,10 @@ export const ApiHandler = <E, R>(sql: Layer.Layer<SqlClient.SqlClient, E, R>) =>
     const auth = yield* Auth;
 
     const app = yield* HttpRouter.toHttpEffect(
-      AppLayer.pipe(Layer.provide(sql), Layer.provide(SocialSignIn.layerConfig)),
+      AppLayer.pipe(
+        Layer.provide(sql),
+        Layer.provide([SocialSignIn.layerConfig, HmacTranscriptLinks.layerConfig]),
+      ),
     );
 
     return {
