@@ -21,3 +21,9 @@ export { QueueRecordingStoppedPublisher } from "./queue-recording-stopped.ts";
 export { R2RecordingArchive } from "./r2-recording-archive.ts";
 
 export { R2SpeechToTextArchive } from "./r2-speech-to-text-archive.ts";
+
+export { QueueSyncJobs } from "./queue-sync-jobs.ts";
+
+export { WebCrypto } from "./web-crypto.ts";
+
+export { settleEach } from "./queue-messages.ts";
