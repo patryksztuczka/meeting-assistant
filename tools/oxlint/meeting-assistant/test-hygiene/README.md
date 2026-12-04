@@ -16,7 +16,7 @@ A quarantined test looks like this:
 
 ```ts
 // QUARANTINE: #<issue> <why it is off and when it comes back>
-it.skip("syncs todos", () => {});
+it.skip("syncs calendars", () => {});
 ```
 
 Ported from the `t3code/no-test-timeout-or-unreasoned-skip`, `t3code/no-real-time-wait-in-tests` and `t3code/no-polling-loop-in-tests` rules of [pingdotgg/t3code](https://github.com/pingdotgg/t3code/tree/main/oxlint-plugin-t3code) (MIT). Differences: the quarantine marker is `QUARANTINE:` with any reason (an issue number is recommended, not required) so it matches this repo's `VENDOR:` / `SAFETY:` / `BRIDGE:` markers; `.only` cannot be quarantined; every timer call in a test file is flagged, not only timers inside a `new Promise`; `sleep` / `delay` helpers count as waits; there is no `.live.test.ts` exemption.
