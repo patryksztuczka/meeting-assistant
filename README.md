@@ -43,7 +43,7 @@ meeting-assistant started from [boberstack](https://github.com/patryksztuczka/bo
 
 ## License
 
-None yet. Add one before the code is published as open source.
+[MIT](LICENSE). The meeting bot carries code and selectors adapted from projects under Apache-2.0 and MIT; their notices ship with it.
 
 ## Origin
 
