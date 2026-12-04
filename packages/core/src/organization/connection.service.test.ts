@@ -1,7 +1,7 @@
 // @effect-diagnostics unstableApiUsage:off -- the Connection's single-use state needs secure random bytes and SHA-256 from Crypto (defaults.random), and tsconfig.base.json does not list effect/Crypto in allowedUnstableApis yet.
 import { assert, describe, it } from "@effect/vitest";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
-import { Crypto, DateTime, Effect, Fiber, Layer, Option, Ref } from "effect";
+import { Crypto, DateTime, Deferred, Effect, Fiber, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
 import { ConnectionService } from "./connection.service.ts";
@@ -289,21 +289,27 @@ describe("ConnectionService.completeConnection", () => {
   );
 
   it.effect("still connects when the Directory sync cannot be requested", () =>
-    withConnection(
-      {
-        jobs: {
-          requestDirectorySync: Effect.fail(new OrganizationJobPublishError({ cause: "down" })),
+    Effect.flatMap(Deferred.make<void>(), (attempted) =>
+      withConnection(
+        {
+          jobs: {
+            requestDirectorySync: Effect.andThen(
+              Deferred.succeed(attempted, undefined),
+              Effect.fail(new OrganizationJobPublishError({ cause: "down" })),
+            ),
+          },
         },
-      },
-      (connection, world) =>
-        Effect.gen(function* () {
-          const outcome = yield* Effect.forkChild(connection.completeConnection(callback()));
+        (connection, world) =>
+          Effect.gen(function* () {
+            const outcome = yield* Effect.forkChild(connection.completeConnection(callback()));
 
-          yield* TestClock.adjust("1 second");
+            yield* Deferred.await(attempted);
+            yield* TestClock.adjust("1 second");
 
-          assert.strictEqual(yield* Fiber.join(outcome), "connected");
-          assert.strictEqual((yield* Ref.get(world.connections)).length, 1);
-        }),
+            assert.strictEqual(yield* Fiber.join(outcome), "connected");
+            assert.strictEqual((yield* Ref.get(world.connections)).length, 1);
+          }),
+      ),
     ),
   );
 });
