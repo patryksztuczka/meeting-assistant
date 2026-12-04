@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Option } from "effect";
 
-import { defaultOrganizationPolicy } from "../organization/index.ts";
+import { defaultOrganizationPolicy, leaveRulesOf } from "../organization/index.ts";
 import type { BotSessionRules } from "./meeting.store.ts";
 import { historyText } from "./state-history-text.ts";
 
 const rules: BotSessionRules = {
   lobbyTimeout: Duration.minutes(30),
-  leaveRules: defaultOrganizationPolicy.leaveRules,
+  leaveRules: leaveRulesOf(defaultOrganizationPolicy),
 };
 
 const entry = (

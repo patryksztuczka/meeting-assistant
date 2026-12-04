@@ -1,4 +1,8 @@
+export { CalendarRepositoryLayer } from "./calendar.repository.ts";
+
 export { MeetingRepositoryLayer } from "./meeting.repository.ts";
+
+export { OrganizationRepositoryLayer } from "./organization.repository.ts";
 
 export { sqlFileMigrations } from "./sql-file-migrations.ts";
 

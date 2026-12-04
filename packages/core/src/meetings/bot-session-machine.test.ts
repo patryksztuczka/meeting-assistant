@@ -5,7 +5,7 @@ import type { BotLaunch } from "@meeting-assistant/domain/meetings/bot-protocol"
 import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
 import { DateTime, Duration, Option, Schema } from "effect";
 
-import { defaultOrganizationPolicy } from "../organization/index.ts";
+import { defaultOrganizationPolicy, leaveRulesOf } from "../organization/index.ts";
 import {
   BotCommand,
   BotSessionMessage,
@@ -34,7 +34,7 @@ const session = (overrides: Partial<BotSessionRecord> = {}): BotSessionRecord =>
   chatMessage: "Recording a transcript for Ana Smith",
   rules: {
     lobbyTimeout: Duration.minutes(30),
-    leaveRules: defaultOrganizationPolicy.leaveRules,
+    leaveRules: leaveRulesOf(defaultOrganizationPolicy),
   },
   meetingEndsAt: Option.none(),
   scheduledFor: at("10:00"),

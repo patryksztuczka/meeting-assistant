@@ -5,7 +5,7 @@ import type { BotSessionState } from "@meeting-assistant/domain/meetings/meeting
 import { DateTime, Duration, Effect, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
-import { defaultOrganizationPolicy } from "../organization/index.ts";
+import { defaultOrganizationPolicy, leaveRulesOf } from "../organization/index.ts";
 import { TranscriptionOutcome } from "./bot-session-machine.ts";
 import type { MailboxMessage } from "./bot-session-machine.ts";
 import { BotSessionMailbox } from "./bot-session-mailbox.ts";
@@ -51,7 +51,10 @@ const botSession = (
   link,
   notetakerName: "Lucja Nowak Notetaker",
   chatMessage: "Recording a transcript for Łucja Nowak",
-  rules: { lobbyTimeout: Duration.minutes(30), leaveRules: defaultOrganizationPolicy.leaveRules },
+  rules: {
+    lobbyTimeout: Duration.minutes(30),
+    leaveRules: leaveRulesOf(defaultOrganizationPolicy),
+  },
   meetingEndsAt: Option.none(),
   scheduledFor: at(createdAt),
   recordingStartedAt: Option.none(),

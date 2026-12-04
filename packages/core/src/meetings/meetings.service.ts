@@ -21,7 +21,7 @@ import {
 } from "@meeting-assistant/domain/meetings/meeting.errors";
 import { Context, DateTime, Effect, Layer, Option } from "effect";
 
-import { OrganizationPolicies } from "../organization/index.ts";
+import { OrganizationService, leaveRulesOf, lobbyTimeoutOf } from "../organization/index.ts";
 import { BotSessionMessage, isCancellable } from "./bot-session-machine.ts";
 import type { TranscriptionOutcome } from "./bot-session-machine.ts";
 import { BotSessionMailbox } from "./bot-session-mailbox.ts";
@@ -166,7 +166,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
       const store = yield* MeetingStore;
       const mailbox = yield* BotSessionMailbox;
       const archive = yield* RecordingArchive;
-      const policies = yield* OrganizationPolicies;
+      const organization = yield* OrganizationService;
 
       const findOwned = Effect.fnUntraced(function* (userId: UserId, id: MeetingId) {
         const found = yield* store.findMeeting(userId, id);
@@ -185,7 +185,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         owner: User,
         link: MeetingLink,
       ) {
-        const policy = yield* policies.current;
+        const { policy } = yield* organization.snapshot;
         const now = yield* DateTime.now;
 
         const sent = yield* store.sendAdHoc({
@@ -196,7 +196,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
           reuseSince: adHocReuseSince(now),
           notetakerName: notetakerName(policy.notetakerNameTemplate, owner.name),
           chatMessage: notetakerChatMessage(owner.name),
-          rules: { lobbyTimeout: policy.lobbyTimeout, leaveRules: policy.leaveRules },
+          rules: { lobbyTimeout: lobbyTimeoutOf(policy), leaveRules: leaveRulesOf(policy) },
         });
 
         yield* wake(sent.botSessionId).pipe(
@@ -351,6 +351,6 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
   },
 ) {
   static readonly layer = Layer.effect(this, this.make).pipe(
-    Layer.provide(OrganizationPolicies.layer),
+    Layer.provide(OrganizationService.layer),
   );
 }

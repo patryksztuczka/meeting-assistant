@@ -6,7 +6,7 @@ import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/
 import { DateTime, Duration, Effect, Exit, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
-import { defaultOrganizationPolicy } from "../organization/index.ts";
+import { defaultOrganizationPolicy, leaveRulesOf } from "../organization/index.ts";
 import { BotRunner } from "./bot-runner.ts";
 import { BotSessionDriver } from "./bot-session-driver.service.ts";
 import { BotSessionHost } from "./bot-session-host.ts";
@@ -39,7 +39,10 @@ const scheduledSession: BotSessionRecord = {
   link: MeetingLink.make("https://meet.google.com/abc-defg-hij"),
   notetakerName: "Ana Smith Notetaker",
   chatMessage: "Recording a transcript for Ana Smith",
-  rules: { lobbyTimeout: Duration.minutes(30), leaveRules: defaultOrganizationPolicy.leaveRules },
+  rules: {
+    lobbyTimeout: Duration.minutes(30),
+    leaveRules: leaveRulesOf(defaultOrganizationPolicy),
+  },
   meetingEndsAt: Option.none(),
   scheduledFor: at("10:00"),
   recordingStartedAt: Option.none(),
