@@ -13,7 +13,7 @@ Only the Owner shares and unshares, just as only the Owner cancels a Notetaker o
 - Every Meeting read also reads the Organization snapshot.
 - A Member who leaves loses Access to every Meeting at once, including their own. If Directory sync brings them back, their Access and Shares come back too.
 - The planner stops rewriting a Meeting's attendees once its Notetaker records (Meetings ADR 0006). From then on, only a Share adds Access.
-- A User whom Directory sync has not made a Member yet can send a Notetaker but cannot read the Meeting until they are one.
+- A User whom Directory sync has not made a Member yet can neither send a Notetaker nor read a Meeting until they are one, so nobody owns a Meeting they cannot read.
 
 ## Considered options
 
