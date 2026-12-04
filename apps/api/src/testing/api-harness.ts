@@ -33,7 +33,7 @@ import { SqlClient } from "effect/sql";
 
 import { AppLayer } from "../app.layer.ts";
 import { FakeBotSessions, FakeBotSessionsLayer } from "./fake-bot-sessions.ts";
-import { PgTestLayer, TestDatabase, seedUsers } from "./pg-test.ts";
+import { PgTestLayer, TestDatabase, seedMembers, seedUsers } from "./pg-test.ts";
 import { RecordedSyncJobs } from "./recorded-sync-jobs.ts";
 
 export const ORIGIN = "http://localhost:23500";
@@ -208,6 +208,10 @@ export const ApiTestLayer = layerPreJoinCheckOfMeetings.pipe(
   Layer.provideMerge(Layer.effectDiscard(seedUsers(users)).pipe(Layer.provideMerge(PgTestLayer))),
 );
 
+export const ApiWithMembersTestLayer = Layer.effectDiscard(
+  seedMembers(users, DateTime.toDate(DateTime.makeUnsafe(0))),
+).pipe(Layer.provideMerge(ApiTestLayer));
+
 const AppTestLayer = AppLayer.pipe(
   Layer.provide([
     layerAuthOfStoredUsers,
@@ -244,7 +248,7 @@ export type Json =
 
 export const httpRequest = (
   user: User,
-  method: "GET" | "POST" | "PUT" | "PATCH",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: { readonly [key: string]: Json },
 ): globalThis.Request =>

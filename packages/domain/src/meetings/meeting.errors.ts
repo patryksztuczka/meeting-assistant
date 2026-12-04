@@ -35,3 +35,25 @@ export class MeetingNotSkippableError extends Schema.TaggedError<
       : "The Notetaker already joined this Meeting. Call cancelBot to stop it.";
   }
 }
+
+export class NotMeetingOwnerError extends Schema.TaggedError<
+  NotMeetingOwnerError,
+  { readonly brand: unique symbol }
+>()(
+  "NotMeetingOwnerError",
+  { meetingId: MeetingId, operation: Schema.String },
+  { httpApiStatus: 403 },
+) {
+  override get message(): string {
+    return `Only the Owner of this Meeting can ${this.operation}. Ask its Owner.`;
+  }
+}
+
+export class NoMemberWithEmailError extends Schema.TaggedError<
+  NoMemberWithEmailError,
+  { readonly brand: unique symbol }
+>()("NoMemberWithEmailError", { email: Schema.String }, { httpApiStatus: 404 }) {
+  override get message(): string {
+    return `No Member of the Organization has the email address ${this.email}. A Meeting can be shared only with a Member.`;
+  }
+}

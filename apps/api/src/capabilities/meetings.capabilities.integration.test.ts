@@ -10,7 +10,7 @@ import { DateTime, Effect, Schema } from "effect";
 
 import {
   alice,
-  ApiTestLayer,
+  ApiWithMembersTestLayer,
   bob,
   httpRequest,
   readJson,
@@ -38,7 +38,7 @@ const latestOf = (meeting: Meeting): BotSessionView => {
 
 const reasonsOf = (session: BotSessionView) => session.history.map((entry) => entry.reason);
 
-layer(ApiTestLayer)("Meetings through the api", (it) => {
+layer(ApiWithMembersTestLayer)("Meetings through the api", (it) => {
   it.effect("sendBot over MCP sends a Notetaker for the signed-in User", () =>
     Effect.gen(function* () {
       const send = yield* serveApi;

@@ -229,6 +229,8 @@ describe("McpLayer with access tokens", () => {
             "getMeeting",
             "listMeetings",
             "skipMeeting",
+            "shareMeeting",
+            "unshareMeeting",
             "getTranscript",
             "listTodos",
             "createTodo",

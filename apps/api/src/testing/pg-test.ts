@@ -50,4 +50,17 @@ export const seedUsers = (users: ReadonlyArray<SeededUser>) =>
     );
   });
 
+export const seedMembers = (users: ReadonlyArray<SeededUser>, joinedAt: Date) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+
+    yield* Effect.forEach(
+      users,
+      ({ id, name, email }) => sql`
+        insert into "members" ${sql.insert({ userId: id, name, email, addresses: [email], joinedAt })}
+      `,
+      { discard: true },
+    );
+  });
+
 export const PgTestLayer = MigrationsLayer.pipe(Layer.provideMerge(PgClientOnContainerLayer));

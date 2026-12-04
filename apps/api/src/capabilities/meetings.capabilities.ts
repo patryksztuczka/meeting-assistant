@@ -6,7 +6,9 @@ import {
   GetMeeting,
   ListMeetings,
   SendBot,
+  ShareMeeting,
   SkipMeeting,
+  UnshareMeeting,
 } from "@meeting-assistant/domain/meetings/meetings.contracts";
 import { Effect } from "effect";
 
@@ -49,6 +51,22 @@ export const MeetingsCapabilities = [
       const meetings = yield* MeetingsService;
 
       return yield* meetings.skipMeeting(user.id, id);
+    }),
+  ),
+  implement(ShareMeeting, ({ id, memberEmail }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const meetings = yield* MeetingsService;
+
+      return yield* meetings.shareMeeting(user.id, id, memberEmail);
+    }),
+  ),
+  implement(UnshareMeeting, ({ id, memberEmail }) =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const meetings = yield* MeetingsService;
+
+      return yield* meetings.unshareMeeting(user.id, id, memberEmail);
     }),
   ),
 ] as const;

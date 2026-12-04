@@ -6,6 +6,7 @@ import type { BotSessionState } from "@meeting-assistant/domain/meetings/meeting
 import type {
   MeetingNotFoundError,
   MeetingNotSkippableError,
+  NotMeetingOwnerError,
 } from "@meeting-assistant/domain/meetings/meeting.errors";
 import type { BotPolicy } from "@meeting-assistant/domain/organization/organization";
 import {
@@ -174,7 +175,7 @@ const withService = <A, E>(
                   version: 0,
                   policy: defaultOrganizationPolicy,
                   connection: Option.none(),
-                  members: [],
+                  members: [memberOf(ana)],
                 }),
               }),
               Layer.mock(CalendarService, {}),
@@ -1131,7 +1132,12 @@ const calendarMeetingRecord = (
   }),
 });
 
-const refusal = (skip: Effect.Effect<unknown, MeetingNotFoundError | MeetingNotSkippableError>) =>
+const refusal = (
+  skip: Effect.Effect<
+    unknown,
+    MeetingNotFoundError | NotMeetingOwnerError | MeetingNotSkippableError
+  >,
+) =>
   skip.pipe(
     Effect.as("skipped"),
     Effect.catchTag("MeetingNotSkippableError", (error) => Effect.succeed(error.reason)),

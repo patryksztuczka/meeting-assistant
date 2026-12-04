@@ -14,7 +14,7 @@ import { TestClock } from "effect/testing";
 
 import {
   alice,
-  ApiTestLayer,
+  ApiWithMembersTestLayer,
   bob,
   httpRequest,
   ORIGIN,
@@ -138,7 +138,7 @@ const getTranscript = (meetingId: MeetingId, format: string, delivery?: string) 
     ...(delivery === undefined ? undefined : { delivery }),
   });
 
-layer(ApiTestLayer)("Transcripts through the api", (it) => {
+layer(ApiWithMembersTestLayer)("Transcripts through the api", (it) => {
   it.effect("getTranscript over MCP returns a short Transcript inline as Markdown", () =>
     Effect.gen(function* () {
       const send = yield* serveApi;

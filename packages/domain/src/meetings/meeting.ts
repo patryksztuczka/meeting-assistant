@@ -100,6 +100,14 @@ export class BotSessionView extends Schema.Class<BotSessionView, { readonly bran
   history: Schema.Array(HistoryEntry),
 }) {}
 
+export class Share extends Schema.Class<Share, { readonly brand: unique symbol }>("Share")({
+  userId: UserId,
+  name: Schema.String,
+  email: Schema.String,
+}) {}
+
+export const MemberEmail = Schema.Trimmed.check(Schema.isNonEmpty());
+
 export const MeetingSource = Schema.Literals(["calendar", "ad_hoc"]);
 
 export type MeetingSource = typeof MeetingSource.Type;
@@ -113,6 +121,7 @@ export class Meeting extends Schema.Class<Meeting, { readonly brand: unique symb
   startsAt: Schema.DateTimeUtcFromString,
   endsAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   ownerId: UserId,
+  sharedWith: Schema.Array(Share),
   botSessions: Schema.Array(BotSessionView),
   summary: Schema.String,
 }) {}

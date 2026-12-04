@@ -5,6 +5,7 @@ import {
   HistoryEntry,
   Meeting,
   MeetingSummary,
+  Share,
   platformOf,
 } from "@meeting-assistant/domain/meetings/meeting";
 import type {
@@ -20,6 +21,8 @@ import {
   BotNotCancellableError,
   BotSessionUnreachableError,
   MeetingNotFoundError,
+  NoMemberWithEmailError,
+  NotMeetingOwnerError,
 } from "@meeting-assistant/domain/meetings/meeting.errors";
 import { MeetingNotSkippableError } from "@meeting-assistant/domain/meetings/meeting.errors";
 import { MemberOverview, MyBotPolicy } from "@meeting-assistant/domain/meetings/members";
@@ -38,7 +41,7 @@ import type {
   TimeWindow,
 } from "../calendar/index.ts";
 import { OrganizationService, leaveRulesOf, lobbyTimeoutOf } from "../organization/index.ts";
-import type { OrganizationSnapshot } from "../organization/index.ts";
+import type { MemberRecord, OrganizationSnapshot } from "../organization/index.ts";
 import { BotPolicyStore } from "./bot-policy.store.ts";
 import { BotSessionMessage, isCancellable } from "./bot-session-machine.ts";
 import type { TranscriptionOutcome } from "./bot-session-machine.ts";
@@ -46,6 +49,7 @@ import { BotSessionMailbox } from "./bot-session-mailbox.ts";
 import { botSessionTiming } from "./bot-session-timing.ts";
 import { CalendarPlan } from "./calendar-plan.ts";
 import {
+  addressBook,
   isApplied,
   isFrozen,
   membersInvolved,
@@ -85,7 +89,10 @@ export interface MeetingsServiceApi {
     id: MeetingId,
   ) => Effect.Effect<
     Meeting,
-    MeetingNotFoundError | BotNotCancellableError | BotSessionUnreachableError
+    | MeetingNotFoundError
+    | NotMeetingOwnerError
+    | BotNotCancellableError
+    | BotSessionUnreachableError
   >;
   readonly getMeeting: (
     userId: UserId,
@@ -119,7 +126,20 @@ export interface MeetingsServiceApi {
   readonly skipMeeting: (
     userId: UserId,
     id: MeetingId,
-  ) => Effect.Effect<Meeting, MeetingNotFoundError | MeetingNotSkippableError>;
+  ) => Effect.Effect<
+    Meeting,
+    MeetingNotFoundError | NotMeetingOwnerError | MeetingNotSkippableError
+  >;
+  readonly shareMeeting: (
+    userId: UserId,
+    id: MeetingId,
+    memberEmail: string,
+  ) => Effect.Effect<Meeting, MeetingNotFoundError | NotMeetingOwnerError | NoMemberWithEmailError>;
+  readonly unshareMeeting: (
+    userId: UserId,
+    id: MeetingId,
+    memberEmail: string,
+  ) => Effect.Effect<Meeting, MeetingNotFoundError | NotMeetingOwnerError | NoMemberWithEmailError>;
   readonly setMyBotPolicy: (
     user: User,
     choice: BotPolicyChoice,
@@ -197,7 +217,19 @@ const toView = (session: BotSessionWithHistory): BotSessionView =>
     ),
   });
 
-const toMeeting = (record: MeetingRecord): Meeting =>
+const sharesOf = (record: MeetingRecord, members: ReadonlyArray<MemberRecord>) => {
+  const byId = new Map(members.map((member) => [member.userId, member]));
+
+  return record.sharedWith.flatMap((userId) => {
+    const member = byId.get(userId);
+
+    return member === undefined
+      ? []
+      : [new Share({ userId, name: member.name, email: member.email })];
+  });
+};
+
+const toMeeting = (record: MeetingRecord, members: ReadonlyArray<MemberRecord>): Meeting =>
   new Meeting({
     id: record.id,
     source: sourceOf(record),
@@ -207,6 +239,7 @@ const toMeeting = (record: MeetingRecord): Meeting =>
     startsAt: record.startsAt,
     endsAt: Option.getOrNull(record.endsAt),
     ownerId: record.ownerId,
+    sharedWith: sharesOf(record, members),
     botSessions: newestFirst(record.botSessions).map(toView),
     summary: summaryOf(record),
   });
@@ -246,15 +279,35 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
       const calendar = yield* CalendarService;
       const botPolicies = yield* BotPolicyStore;
 
-      const findOwned = Effect.fnUntraced(function* (userId: UserId, id: MeetingId) {
-        const found = yield* store.findMeeting(userId, id);
+      const isCurrentMember = (members: ReadonlyArray<MemberRecord>, userId: UserId) =>
+        members.some((member) => member.userId === userId);
+
+      const readable = Effect.fnUntraced(function* (reader: UserId, id: MeetingId) {
+        const { members } = yield* organization.snapshot;
+
+        const found = isCurrentMember(members, reader)
+          ? yield* store.findMeeting(reader, id)
+          : Option.none<MeetingRecord>();
 
         if (Option.isNone(found)) {
           return yield* new MeetingNotFoundError({ meetingId: id });
         }
 
-        return found.value;
+        return { record: found.value, members };
       });
+
+      const owned = Effect.fnUntraced(function* (userId: UserId, id: MeetingId, operation: string) {
+        const found = yield* readable(userId, id);
+
+        if (found.record.ownerId !== userId) {
+          return yield* new NotMeetingOwnerError({ meetingId: id, operation });
+        }
+
+        return found;
+      });
+
+      const present = (reader: UserId, id: MeetingId) =>
+        Effect.map(readable(reader, id), ({ record, members }) => toMeeting(record, members));
 
       const wake = (botSessionId: BotSessionId) =>
         mailbox.send(botSessionId, BotSessionMessage.cases.Wake.make({}));
@@ -373,7 +426,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         owner: User,
         link: MeetingLink,
       ) {
-        const { policy } = yield* organization.snapshot;
+        const { policy, members } = yield* organization.snapshot;
         const now = yield* DateTime.now;
 
         const sent = yield* store.sendAdHoc({
@@ -395,18 +448,18 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
 
         const stored = yield* store.findMeeting(owner.id, sent.meetingId);
 
-        return toMeeting(yield* Effect.orDie(Effect.fromOption(stored)));
+        return toMeeting(yield* Effect.orDie(Effect.fromOption(stored)), members);
       });
 
       const cancelBot = Effect.fn("MeetingsService.cancelBot")(function* (
         userId: UserId,
         id: MeetingId,
       ) {
-        const record = yield* findOwned(userId, id);
+        const { record, members } = yield* owned(userId, id, "cancel its Notetaker");
         const latest = latestOf(record);
 
         if (Option.isNone(latest) || latest.value.state === "cancelled") {
-          return toMeeting(record);
+          return toMeeting(record, members);
         }
 
         const { state, id: botSessionId } = latest.value;
@@ -419,20 +472,26 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
           .send(botSessionId, BotSessionMessage.cases.Cancel.make({ by: userId }))
           .pipe(Effect.mapError(() => new BotSessionUnreachableError({ meetingId: id })));
 
-        return toMeeting(yield* findOwned(userId, id));
+        return yield* present(userId, id);
       });
 
       const getMeeting = Effect.fn("MeetingsService.getMeeting")(function* (
         userId: UserId,
         id: MeetingId,
       ) {
-        return toMeeting(yield* findOwned(userId, id));
+        return yield* present(userId, id);
       });
 
       const listMeetings = Effect.fn("MeetingsService.listMeetings")(function* (
         userId: UserId,
         input: MeetingRangeInput,
       ) {
+        const { members } = yield* organization.snapshot;
+
+        if (!isCurrentMember(members, userId)) {
+          return [];
+        }
+
         const now = yield* DateTime.now;
         const records = yield* store.listMeetings(userId, meetingRange(input, now));
 
@@ -443,7 +502,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         userId: UserId,
         id: MeetingId,
       ) {
-        const record = yield* findOwned(userId, id);
+        const { record } = yield* readable(userId, id);
 
         return {
           meetingId: record.id,
@@ -578,7 +637,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         userId: UserId,
         id: MeetingId,
       ) {
-        const record = yield* findOwned(userId, id);
+        const { record } = yield* owned(userId, id, "skip it");
 
         if (Option.isNone(record.calendar)) {
           return yield* new MeetingNotSkippableError({ meetingId: id, reason: "ad_hoc" });
@@ -595,7 +654,45 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         yield* store.skip(id, userId, yield* DateTime.now);
         yield* planAndWakeOrLog(record.calendar.value.iCalUId);
 
-        return toMeeting(yield* findOwned(userId, id));
+        return yield* present(userId, id);
+      });
+
+      const memberToShareWith = (members: ReadonlyArray<MemberRecord>, memberEmail: string) =>
+        Effect.fromOption(addressBook(members)(memberEmail)).pipe(
+          Effect.mapError(() => new NoMemberWithEmailError({ email: memberEmail })),
+        );
+
+      const shareMeeting = Effect.fn("MeetingsService.shareMeeting")(function* (
+        userId: UserId,
+        id: MeetingId,
+        memberEmail: string,
+      ) {
+        const { record, members } = yield* owned(userId, id, "share it");
+        const member = yield* memberToShareWith(members, memberEmail);
+
+        if (member.userId !== record.ownerId) {
+          yield* store.share({
+            meetingId: record.id,
+            memberId: member.userId,
+            sharedBy: userId,
+            at: yield* DateTime.now,
+          });
+        }
+
+        return yield* present(userId, id);
+      });
+
+      const unshareMeeting = Effect.fn("MeetingsService.unshareMeeting")(function* (
+        userId: UserId,
+        id: MeetingId,
+        memberEmail: string,
+      ) {
+        const { record, members } = yield* owned(userId, id, "stop sharing it");
+        const member = yield* memberToShareWith(members, memberEmail);
+
+        yield* store.unshare(record.id, member.userId);
+
+        return yield* present(userId, id);
       });
 
       const setMyBotPolicy = Effect.fn("MeetingsService.setMyBotPolicy")(function* (
@@ -665,6 +762,8 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         syncStale,
         checkBeforeJoin,
         skipMeeting,
+        shareMeeting,
+        unshareMeeting,
         setMyBotPolicy,
         listMembers,
       };

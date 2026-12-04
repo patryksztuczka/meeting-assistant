@@ -69,7 +69,7 @@ const authoritativeCopy = (
 ): CalendarEventCopy =>
   copies.find((copy) => copy.isOrganizer) ?? Arr.headNonEmpty(Arr.sort(copies, newestFirst));
 
-const addressBook = (members: ReadonlyArray<MemberRecord>) => {
+export const addressBook = (members: ReadonlyArray<MemberRecord>) => {
   const byAddressKey = new Map<string, MemberRecord>();
 
   for (const member of members) {

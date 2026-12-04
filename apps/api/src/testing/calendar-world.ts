@@ -59,6 +59,7 @@ export interface CalendarWorldApi {
   ) => Effect.Effect<ReadonlyArray<MeetingSummary>>;
   readonly getMeeting: (user: User, id: MeetingId) => Effect.Effect<Meeting>;
   readonly sweep: Effect.Effect<number>;
+  readonly syncDirectory: Effect.Effect<void>;
 }
 
 const MeetingList = Schema.Struct({ meetings: Schema.Array(MeetingSummary) });
@@ -181,6 +182,11 @@ export class CalendarWorld extends Context.Service<CalendarWorld, CalendarWorldA
           yield* send(new Request(callback));
         }).pipe(Effect.orDie);
 
+        const syncDirectory = Effect.gen(function* () {
+          yield* runJob(DirectorySyncRequested.make({}));
+          yield* settle;
+        }).pipe(Effect.withSpan("CalendarWorld.syncDirectory"));
+
         const begin = Effect.fn("CalendarWorld.begin")(
           function* (at: DateTime.Utc) {
             yield* TestClock.setTime(DateTime.toEpochMillis(at));
@@ -191,8 +197,7 @@ export class CalendarWorld extends Context.Service<CalendarWorld, CalendarWorldA
               yield* connect;
             }
 
-            yield* runJob(DirectorySyncRequested.make({}));
-            yield* settle;
+            yield* syncDirectory;
             yield* runUntil(DateTime.addDuration(at, SUBSCRIBED_AFTER));
           },
           Effect.provideService(References.MinimumLogLevel, "Warn"),
@@ -248,6 +253,7 @@ export class CalendarWorld extends Context.Service<CalendarWorld, CalendarWorldA
           listMeetings,
           getMeeting,
           sweep: MeetingsService.use((meetings) => meetings.syncStale).pipe(Effect.provide(worker)),
+          syncDirectory,
         });
       }),
     );
