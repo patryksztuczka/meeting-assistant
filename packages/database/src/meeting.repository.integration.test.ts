@@ -157,13 +157,24 @@ describe("MeetingStore on Postgres", () => {
         const store = yield* MeetingStore;
         const link = freshLink();
 
+        const endSession = (botSessionId: BotSessionId) =>
+          store.commitChange(botSessionId, 0, {
+            state: "not_admitted",
+            reason: "lobby_timeout",
+            detail: Option.none(),
+          });
+
         const original = yield* store.sendAdHoc(
           adHoc({ link, sentAt: at("2026-12-02T10:00:00.000Z") }),
         );
 
+        yield* endSession(original.botSessionId);
+
         const hourAfter = yield* store.sendAdHoc(
           adHoc({ link, sentAt: at("2026-12-02T11:00:00.000Z") }),
         );
+
+        yield* endSession(hourAfter.botSessionId);
 
         const hourBefore = yield* store.sendAdHoc(
           adHoc({ link, sentAt: at("2026-12-02T09:00:00.000Z") }),
@@ -174,15 +185,24 @@ describe("MeetingStore on Postgres", () => {
       }),
     );
 
-    it.effect("makes a new Meeting just outside the 60-minute window", () =>
+    it.effect("makes a new Meeting just outside the 60-minute window once the last one ended", () =>
       Effect.gen(function* () {
         const store = yield* MeetingStore;
         const lateLink = freshLink();
         const earlyLink = freshLink();
 
+        const endSession = (botSessionId: BotSessionId) =>
+          store.commitChange(botSessionId, 0, {
+            state: "cancelled",
+            reason: "cancelled_by_owner",
+            detail: Option.none(),
+          });
+
         const original = yield* store.sendAdHoc(
           adHoc({ link: lateLink, sentAt: at("2026-12-03T10:00:00.000Z") }),
         );
+
+        yield* endSession(original.botSessionId);
 
         const tooLate = yield* store.sendAdHoc(
           adHoc({ link: lateLink, sentAt: at("2026-12-03T11:00:00.001Z") }),
@@ -192,6 +212,8 @@ describe("MeetingStore on Postgres", () => {
           adHoc({ link: earlyLink, sentAt: at("2026-12-03T10:00:00.000Z") }),
         );
 
+        yield* endSession(upcoming.botSessionId);
+
         const tooEarly = yield* store.sendAdHoc(
           adHoc({ link: earlyLink, sentAt: at("2026-12-03T08:59:59.999Z") }),
         );
@@ -200,6 +222,62 @@ describe("MeetingStore on Postgres", () => {
         assert.isTrue(tooLate.created);
         assert.notStrictEqual(tooEarly.meetingId, upcoming.meetingId);
         assert.isTrue(tooEarly.created);
+      }),
+    );
+
+    it.effect("reuses a Meeting a Notetaker is still attending, however long ago it started", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const link = freshLink();
+
+        const attending = yield* store.sendAdHoc(
+          adHoc({ link, sentAt: at("2026-12-09T08:00:00.000Z") }),
+        );
+
+        yield* store.commitChange(attending.botSessionId, 0, {
+          state: "recording",
+          reason: "admitted",
+          detail: Option.none(),
+        });
+
+        const later = yield* store.sendAdHoc(
+          adHoc({ link, sentAt: at("2026-12-09T10:30:00.000Z") }),
+        );
+
+        const bobs = yield* store.sendAdHoc(
+          adHoc({ ownerId: bob, link, sentAt: at("2026-12-09T10:30:00.000Z") }),
+        );
+
+        assert.deepStrictEqual(later, {
+          meetingId: attending.meetingId,
+          botSessionId: attending.botSessionId,
+          created: false,
+        });
+        assert.notStrictEqual(bobs.meetingId, attending.meetingId);
+      }),
+    );
+
+    it.effect("makes a new Meeting once the Notetaker of an old one has left", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const link = freshLink();
+
+        const ended = yield* store.sendAdHoc(
+          adHoc({ link, sentAt: at("2026-12-10T08:00:00.000Z") }),
+        );
+
+        yield* store.commitChange(ended.botSessionId, 0, {
+          state: "not_admitted",
+          reason: "lobby_timeout",
+          detail: Option.none(),
+        });
+
+        const later = yield* store.sendAdHoc(
+          adHoc({ link, sentAt: at("2026-12-10T10:30:00.000Z") }),
+        );
+
+        assert.notStrictEqual(later.meetingId, ended.meetingId);
+        assert.isTrue(later.created);
       }),
     );
 

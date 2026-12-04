@@ -11,7 +11,7 @@ One meeting a Notetaker may attend. It is either a Calendar Event or Occurrence 
 _Avoid_: Event, call, appointment, session, occurrence
 
 **Ad-hoc Meeting**:
-A Meeting a Member sends a Notetaker to by its Meeting Link alone, when the link matches no calendar Meeting about to start (Meetings ADR 0003). It has no Calendar Event behind it, and the Member who sent it is its Owner.
+A Meeting a Member sends a Notetaker to by its Meeting Link alone, when the link matches no calendar Meeting about to start and no Meeting of theirs that a Notetaker is still attending (Meetings ADR 0003). It has no Calendar Event behind it, and the Member who sent it is its Owner.
 _Avoid_: Manual meeting, instant meeting, one-off
 
 **Meeting Link**:

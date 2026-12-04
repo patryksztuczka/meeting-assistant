@@ -6,7 +6,7 @@ One meeting reaches us as a separate Calendar Event in every invited Member's ca
 
 A Meeting that comes from the calendar is identified by its iCalUId, which Graph gives each Occurrence and each single Calendar Event. Copies that share an iCalUId are one Meeting, with one Owner and at most one Notetaker; a moved Meeting stays the same Meeting, and its Bot Session is Rescheduled.
 
-A Notetaker sent by Meeting Link alone reuses the calendar Meeting with that link when one starts within 60 minutes of now, so the same meeting never gets a second Notetaker. Only when no such Meeting exists does it become an Ad-hoc Meeting, which has no iCalUId and is never merged with a calendar Meeting later. Sixty minutes covers a meeting that started late or is about to start, and stays short enough that a daily meeting's next Occurrence is not picked by mistake.
+A Notetaker sent by Meeting Link alone reuses the calendar Meeting with that link when one starts within 60 minutes of now, so the same meeting never gets a second Notetaker. It also reuses a Meeting of the same Owner with that link whose Bot Session is still active, however long ago it started, so a long meeting does not get a second Notetaker while the first one attends. Only when no such Meeting exists does it become an Ad-hoc Meeting, which has no iCalUId and is never merged with a calendar Meeting later. Sixty minutes covers a meeting that started late or is about to start, and stays short enough that a daily meeting's next Occurrence is not picked by mistake.
 
 ## Consequences
 

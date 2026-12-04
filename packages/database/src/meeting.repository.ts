@@ -137,10 +137,18 @@ export const MeetingRepositoryLayer = Layer.effect(
       Request: ReuseWindow,
       Result: IdRow(MeetingId),
       execute: ({ ownerId, link, from, to }) => sql`
-        select "id" from "meetings"
-        where "ownerId" = ${ownerId} and "link" = ${link}
-          and "startsAt" >= ${from} and "startsAt" <= ${to}
-        order by "startsAt" desc, "id"
+        select "id" from (
+          select "meetings"."id", "meetings"."startsAt",
+                 exists (
+                   select 1 from "bot_sessions"
+                   where "bot_sessions"."meetingId" = "meetings"."id"
+                     and "bot_sessions"."state" in ('scheduled', 'starting', 'in_lobby', 'recording', 'processing')
+                 ) as "attended"
+          from "meetings"
+          where "ownerId" = ${ownerId} and "link" = ${link}
+        ) as "candidates"
+        where "attended" or ("startsAt" >= ${from} and "startsAt" <= ${to})
+        order by "attended" desc, "startsAt" desc, "id"
         limit 1
       `,
     });
