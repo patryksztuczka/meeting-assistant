@@ -180,8 +180,6 @@ The id is the package's import path without the `@`, then the path below `src`, 
 | `packages/<adapter>/src` | `meeting-assistant/<adapter>/` | `meeting-assistant/auth/Auth`                   |
 | `packages/domain/src`    | `meeting-assistant/domain/`    | `meeting-assistant/domain/identity/CurrentUser` |
 
-`scripts/init.mjs` renames the `meeting-assistant` prefix with the project.
-
 ### structure.web: the browser app
 
 ```
