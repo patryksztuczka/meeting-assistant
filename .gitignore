@@ -12,3 +12,4 @@ coverage/
 .DS_Store
 .dev/
 .repos/
+.claude/worktrees/
