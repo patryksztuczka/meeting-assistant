@@ -9,4 +9,8 @@ export const botSessionTiming = {
   killAfterStop: Duration.seconds(60),
   transcriptionTimeout: Duration.hours(2),
   chunkLength: Duration.seconds(30),
+  joinLead: Duration.minutes(1),
+  preJoinLead: Duration.minutes(2),
+  moveStopsJoin: Duration.minutes(2),
+  preJoinCheckWithin: Duration.seconds(20),
 } as const;

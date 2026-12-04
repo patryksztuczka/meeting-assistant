@@ -5,6 +5,7 @@ import type { BotLaunch } from "@meeting-assistant/domain/meetings/bot-protocol"
 import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
 import { DateTime, Duration, Option, Schema } from "effect";
 
+import { ICalUId } from "../calendar/index.ts";
 import { defaultOrganizationPolicy, leaveRulesOf } from "../organization/index.ts";
 import {
   BotCommand,
@@ -13,8 +14,8 @@ import {
   memoryFor,
   step,
 } from "./bot-session-machine.ts";
-import type { DriverMemory, Step } from "./bot-session-machine.ts";
-import type { BotSessionRecord } from "./meeting.store.ts";
+import type { DriverMemory, PreJoin, Step } from "./bot-session-machine.ts";
+import type { BotSessionRecord, CalendarTarget } from "./meeting.store.ts";
 
 const botSessionId = BotSessionId.make("8a5f1c9e-3b2d-4e7f-9a1b-2c3d4e5f6a7b");
 
@@ -58,6 +59,7 @@ const memory = (overrides: Partial<DriverMemory> = {}): DriverMemory => ({
   stopRequestedAt: Option.none(),
   transcriptionRequestedAt: Option.none(),
   waitingSince: Option.none(),
+  preJoin: Option.none(),
   ...overrides,
 });
 
@@ -935,4 +937,500 @@ describe("step: ended sessions", () => {
         }).change,
       ),
   );
+});
+
+const teamsLink = MeetingLink.make("https://teams.microsoft.com/meet/4387520962?p=Xc9Rk2");
+
+const target = (startsAt: string, overrides: Partial<CalendarTarget> = {}): CalendarTarget => ({
+  iCalUId: ICalUId.make("040000008200E00074C5B7101A82E00800000000F0C9F3"),
+  startsAt: at(startsAt),
+  link: MeetingLink.make("https://meet.google.com/abc-defg-hij"),
+  notetakerName: "Ana Smith Notetaker",
+  chatMessage: "Recording a transcript for Ana Smith",
+  standing: "attend",
+  ...overrides,
+});
+
+const calendarSession = (
+  scheduledFor: string,
+  calendar: CalendarTarget,
+  overrides: Partial<BotSessionRecord> = {},
+) => session({ scheduledFor: at(scheduledFor), target: Option.some(calendar), ...overrides });
+
+const checked = (
+  scheduledFor: string,
+  outcome: PreJoin["outcome"],
+  askedAt = "09:58",
+): Option.Option<PreJoin> =>
+  Option.some({ scheduledFor: at(scheduledFor), askedAt: at(askedAt), outcome });
+
+const notStarted = memory({
+  attempt: 0,
+  attemptStartedAt: Option.none(),
+  lastReportAt: Option.none(),
+  lastReportSeq: -1,
+});
+
+const calendarChecked = (scheduledFor: string, outcome: "checked" | "unavailable") =>
+  BotSessionMessage.cases.CalendarChecked.make({ scheduledFor: at(scheduledFor), outcome });
+
+const changeOf = (result: Step) => Option.getOrThrow(result.change);
+
+const wakesAt = (result: Step) => iso(Option.getOrThrow(result.wakeAt));
+
+describe("step: a calendar Meeting before its Bot joins", () => {
+  const cancellations = [
+    { standing: "cancelled", reason: "meeting_cancelled" },
+    { standing: "no_longer_a_meeting", reason: "no_longer_a_meeting" },
+    { standing: "skipped", reason: "skipped" },
+    { standing: "bot_policy", reason: "bot_policy" },
+  ] as const;
+
+  for (const { standing, reason } of cancellations) {
+    it(`cancels a scheduled Bot Session when the Meeting's standing is ${standing}`, () => {
+      const result = run({
+        now: "09:42",
+        botRunning: false,
+        memory: notStarted,
+        session: calendarSession("09:59", target("10:00", { standing })),
+      });
+
+      assert.deepStrictEqual(outcome(result), { state: "cancelled", reason, commands: [] });
+      assert.strictEqual(
+        iso(Option.getOrThrow(Option.fromUndefinedOr(changeOf(result).endedAt))),
+        iso(at("09:42")),
+      );
+      assert.isTrue(Option.isNone(result.wakeAt));
+    });
+  }
+
+  const moves = [
+    {
+      label: "60 minutes later",
+      startsAt: "11:00",
+      joinsAt: "10:59",
+      detail: "10:00 to 11:00; the Notetaker joins at 10:59",
+    },
+    {
+      label: "30 minutes later",
+      startsAt: "10:30",
+      joinsAt: "10:29",
+      detail: "10:00 to 10:30; the Notetaker joins at 10:29",
+    },
+    {
+      label: "30 minutes earlier",
+      startsAt: "09:30",
+      joinsAt: "09:29",
+      detail: "10:00 to 09:30; the Notetaker joins at 09:29",
+    },
+  ] as const;
+
+  for (const { label, startsAt, joinsAt, detail } of moves) {
+    it(`reschedules a Bot Session whose Meeting moved ${label}`, () => {
+      const result = run({
+        now: "09:20",
+        botRunning: false,
+        memory: notStarted,
+        session: calendarSession("09:59", target(startsAt)),
+      });
+
+      assert.deepStrictEqual(outcome(result), {
+        state: "scheduled",
+        reason: "rescheduled",
+        commands: [],
+      });
+      assert.strictEqual(
+        iso(Option.getOrThrow(Option.fromUndefinedOr(changeOf(result).scheduledFor))),
+        iso(at(joinsAt)),
+      );
+      assert.strictEqual(Option.getOrThrow(changeOf(result).detail), detail);
+    });
+  }
+
+  it("names the new day when a Meeting moves to another day", () => {
+    const result = run({
+      now: "09:20",
+      botRunning: false,
+      memory: notStarted,
+      session: calendarSession("09:59", {
+        ...target("10:00"),
+        startsAt: DateTime.makeUnsafe("2026-12-05T09:00:00.000Z"),
+      }),
+    });
+
+    assert.strictEqual(
+      Option.getOrThrow(changeOf(result).detail),
+      "10:00 to 2026-12-05 09:00; the Notetaker joins at 08:59",
+    );
+  });
+
+  it("takes the new Meeting Link before it joins", () => {
+    const result = run({
+      now: "09:42",
+      botRunning: false,
+      memory: notStarted,
+      session: calendarSession("09:59", target("10:00", { link: teamsLink })),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "scheduled",
+      reason: "calendar_updated",
+      commands: [],
+    });
+    assert.strictEqual(changeOf(result).link, teamsLink);
+    assert.strictEqual(Option.getOrThrow(changeOf(result).detail), "the Meeting Link");
+  });
+
+  it("takes the new Owner's name before it joins", () => {
+    const result = run({
+      now: "09:42",
+      botRunning: false,
+      memory: notStarted,
+      session: calendarSession(
+        "09:59",
+        target("10:00", {
+          notetakerName: "Ben Ito Notetaker",
+          chatMessage: "Recording a transcript for Ben Ito",
+        }),
+      ),
+    });
+
+    assert.strictEqual(outcome(result).reason, "calendar_updated");
+    assert.strictEqual(changeOf(result).notetakerName, "Ben Ito Notetaker");
+    assert.strictEqual(changeOf(result).chatMessage, "Recording a transcript for Ben Ito");
+    assert.strictEqual(Option.getOrThrow(changeOf(result).detail), "the Notetaker's name");
+  });
+
+  it("takes one calendar difference per step and wakes 15 s later for the next", () => {
+    const result = run({
+      now: "09:20",
+      botRunning: false,
+      memory: notStarted,
+      session: calendarSession("09:59", target("11:00", { link: teamsLink })),
+    });
+
+    assert.strictEqual(outcome(result).reason, "rescheduled");
+    assert.isUndefined(changeOf(result).link);
+    assert.strictEqual(wakesAt(result), iso(at("09:20:15")));
+  });
+
+  it("waits for the Pre-join check 2 minutes before the start", () => {
+    const result = run({
+      now: "09:42",
+      botRunning: false,
+      memory: notStarted,
+      session: calendarSession("09:59", target("10:00")),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.strictEqual(wakesAt(result), iso(at("09:58")));
+  });
+
+  it("asks for the Pre-join check 2 minutes before the start", () => {
+    const result = run({
+      now: "09:58",
+      botRunning: false,
+      memory: notStarted,
+      session: calendarSession("09:59", target("10:00")),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: null,
+      reason: null,
+      commands: ["CheckCalendar"],
+    });
+    assert.deepStrictEqual(
+      result.commands
+        .filter(BotCommand.guards.CheckCalendar)
+        .map((command) => iso(command.scheduledFor)),
+      [iso(at("09:59"))],
+    );
+    assert.deepStrictEqual(result.memory.preJoin, checked("09:59", "pending"));
+    assert.strictEqual(wakesAt(result), iso(at("09:58:15")));
+  });
+
+  it("asks for the Pre-join check once per scheduled time", () => {
+    const result = run({
+      now: "09:58:30",
+      botRunning: false,
+      memory: memory({ ...notStarted, preJoin: checked("09:59", "checked") }),
+      session: calendarSession("09:59", target("10:00")),
+    });
+
+    assert.deepStrictEqual(outcome(result).commands, []);
+    assert.strictEqual(wakesAt(result), iso(at("09:59")));
+  });
+
+  it("records the check's outcome without asking again", () => {
+    const result = run({
+      now: "09:58",
+      botRunning: false,
+      memory: memory({ ...notStarted, preJoin: checked("09:59", "pending") }),
+      session: calendarSession("09:59", target("10:00")),
+      message: calendarChecked("09:59", "unavailable"),
+    });
+
+    assert.deepStrictEqual(outcome(result).commands, []);
+    assert.deepStrictEqual(result.memory.preJoin, checked("09:59", "unavailable"));
+    assert.strictEqual(wakesAt(result), iso(at("09:58:15")));
+  });
+
+  it("ignores the outcome of a check for an earlier scheduled time", () => {
+    const result = run({
+      now: "10:58",
+      botRunning: false,
+      memory: memory({ ...notStarted, preJoin: checked("10:59", "pending", "10:58") }),
+      session: calendarSession("10:59", target("11:00")),
+      message: calendarChecked("09:59", "checked"),
+    });
+
+    assert.deepStrictEqual(result.memory.preJoin, checked("10:59", "pending", "10:58"));
+  });
+
+  it("asks again 15 s after the calendar could not be checked", () => {
+    const failed = {
+      botRunning: false,
+      memory: memory({ ...notStarted, preJoin: checked("09:59", "unavailable") }),
+      session: calendarSession("09:59", target("10:00")),
+    };
+
+    assert.deepStrictEqual(outcome(run({ ...failed, now: "09:58:14" })).commands, []);
+    assert.deepStrictEqual(outcome(run({ ...failed, now: "09:58:15" })).commands, [
+      "CheckCalendar",
+    ]);
+  });
+
+  it("starts the Bot at the scheduled time after the check", () => {
+    const result = run({
+      now: "09:59",
+      botRunning: false,
+      memory: memory({ ...notStarted, preJoin: checked("09:59", "checked") }),
+      session: calendarSession("09:59", target("10:00")),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "starting",
+      reason: "bot_started",
+      commands: ["StartBot"],
+    });
+    assert.isTrue(Option.isNone(changeOf(result).detail));
+    assert.strictEqual(launchOf(result).attempt, 1);
+  });
+
+  it("starts the Bot when the check answers after the scheduled time", () => {
+    const result = run({
+      now: "09:59:05",
+      botRunning: false,
+      memory: memory({ ...notStarted, preJoin: checked("09:59", "pending", "09:59") }),
+      session: calendarSession("09:59", target("10:00")),
+      message: calendarChecked("09:59", "checked"),
+    });
+
+    assert.deepStrictEqual(outcome(result).commands, ["StartBot"]);
+    assert.isTrue(Option.isNone(changeOf(result).detail));
+  });
+
+  it("starts the Bot on time with the stored Meeting when the calendar cannot be checked", () => {
+    const result = run({
+      now: "09:59",
+      botRunning: false,
+      memory: memory({ ...notStarted, preJoin: checked("09:59", "unavailable", "09:58:45") }),
+      session: calendarSession("09:59", target("10:00")),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "starting",
+      reason: "bot_started",
+      commands: ["StartBot"],
+    });
+    assert.strictEqual(Option.getOrThrow(changeOf(result).detail), "calendar not checked");
+  });
+
+  it("starts the Bot on time when a check never answered", () => {
+    const result = run({
+      now: "09:59",
+      botRunning: false,
+      memory: memory({ ...notStarted, preJoin: checked("09:59", "pending") }),
+      session: calendarSession("09:59", target("10:00")),
+    });
+
+    assert.deepStrictEqual(outcome(result).commands, ["StartBot"]);
+    assert.strictEqual(Option.getOrThrow(changeOf(result).detail), "calendar not checked");
+  });
+
+  it("checks the calendar first when the scheduled time passed without a check", () => {
+    const result = run({
+      now: "10:05",
+      botRunning: false,
+      memory: notStarted,
+      session: calendarSession("09:59", target("10:00")),
+    });
+
+    assert.deepStrictEqual(outcome(result).commands, ["CheckCalendar"]);
+  });
+
+  it("asks again after a Reschedule", () => {
+    const result = run({
+      now: "10:58",
+      botRunning: false,
+      memory: memory({ ...notStarted, preJoin: checked("09:59", "checked") }),
+      session: calendarSession("10:59", target("11:00")),
+    });
+
+    assert.deepStrictEqual(outcome(result).commands, ["CheckCalendar"]);
+  });
+
+  it("never asks the calendar about an Ad-hoc Meeting", () => {
+    const result = run({ now: "09:58", botRunning: false, memory: notStarted });
+
+    assert.deepStrictEqual(outcome(result).commands, []);
+    assert.strictEqual(wakesAt(result), iso(at("10:00")));
+  });
+});
+
+describe("step: a calendar Meeting while its Bot joins", () => {
+  const joining = (state: "starting" | "in_lobby", calendar: CalendarTarget) =>
+    calendarSession("09:59", calendar, { state, attempt: 1 });
+
+  const waiting = memory({
+    waitingSince: Option.some(at("09:59")),
+    lastReportAt: Option.some(at("10:04:50")),
+  });
+
+  for (const state of ["starting", "in_lobby"] as const) {
+    it(`asks a ${state} Bot to leave when the Meeting is cancelled`, () => {
+      const result = run({
+        now: "10:05",
+        memory: waiting,
+        session: joining(state, target("10:00", { standing: "cancelled" })),
+      });
+
+      assert.deepStrictEqual(outcome(result), {
+        state: "cancelled",
+        reason: "meeting_cancelled",
+        commands: ["StopBot"],
+      });
+    });
+
+    it(`sends a ${state} Bot back to scheduled when the Meeting moved later`, () => {
+      const result = run({
+        now: "10:05",
+        memory: waiting,
+        session: joining(state, target("11:00")),
+      });
+
+      assert.deepStrictEqual(outcome(result), {
+        state: "scheduled",
+        reason: "rescheduled",
+        commands: ["KillBot"],
+      });
+      assert.strictEqual(
+        iso(Option.getOrThrow(Option.fromUndefinedOr(changeOf(result).scheduledFor))),
+        iso(at("10:59")),
+      );
+      assert.isTrue(Option.isNone(result.memory.waitingSince));
+      assert.strictEqual(result.memory.attempt, 1);
+    });
+  }
+
+  it("sends a Bot in the lobby to the new Meeting Link", () => {
+    const result = run({
+      now: "10:05",
+      memory: waiting,
+      session: joining("in_lobby", target("10:00", { link: teamsLink })),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "scheduled",
+      reason: "calendar_updated",
+      commands: ["KillBot"],
+    });
+    assert.strictEqual(changeOf(result).link, teamsLink);
+  });
+
+  it("kills no Bot that already stopped", () => {
+    const result = run({
+      now: "10:05",
+      botRunning: false,
+      memory: waiting,
+      session: joining("in_lobby", target("11:00")),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "scheduled",
+      reason: "rescheduled",
+      commands: [],
+    });
+  });
+
+  const stays = [
+    { label: "moved earlier", startsAt: "09:30" },
+    { label: "moved later to within 2 minutes from now", startsAt: "10:08" },
+  ] as const;
+
+  for (const { label, startsAt } of stays) {
+    it(`keeps a Bot waiting in the lobby when the Meeting ${label}`, () => {
+      const result = run({
+        now: "10:05",
+        memory: waiting,
+        session: joining("in_lobby", target(startsAt)),
+      });
+
+      assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    });
+  }
+
+  it("keeps a Bot in the lobby under the name it joined with", () => {
+    const result = run({
+      now: "10:05",
+      memory: waiting,
+      session: joining("in_lobby", target("10:00", { notetakerName: "Ben Ito Notetaker" })),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+  });
+
+  it("starts the next attempt after a Reschedule, so the killed Bot's reports are stale", () => {
+    const restarted = run({
+      now: "10:59",
+      botRunning: false,
+      memory: memory({ attempt: 1, preJoin: checked("10:59", "checked", "10:58") }),
+      session: calendarSession("10:59", target("11:00"), { attempt: 1 }),
+    });
+
+    assert.strictEqual(launchOf(restarted).attempt, 2);
+
+    const late = run({
+      now: "10:59:10",
+      session: calendarSession("10:59", target("11:00"), { state: "starting", attempt: 2 }),
+      memory: restarted.memory,
+      message: reported(1, 9, BotReport.cases.NotAdmitted.make({})),
+    });
+
+    assert.strictEqual(late.receipt, "stale_attempt");
+    assert.isTrue(Option.isNone(late.change));
+  });
+});
+
+describe("step: a calendar Meeting after its Bot joined", () => {
+  const changes = [
+    { label: "cancelled", calendar: target("10:00", { standing: "cancelled" }) },
+    { label: "moved", calendar: target("11:00") },
+    { label: "given a new Meeting Link", calendar: target("10:00", { link: teamsLink }) },
+  ] as const;
+
+  for (const { label, calendar } of changes) {
+    it(`keeps recording when the Meeting is ${label}`, () => {
+      const result = run({
+        now: "10:20",
+        memory: memory({ lastReportAt: Option.some(at("10:19:50")) }),
+        session: calendarSession("09:59", calendar, {
+          state: "recording",
+          recordingStartedAt: Option.some(at("10:02")),
+        }),
+      });
+
+      assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    });
+  }
 });

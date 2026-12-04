@@ -22,6 +22,7 @@ export const BotSessionRules = Schema.Struct({
 export type BotSessionRules = typeof BotSessionRules.Type;
 
 export interface CalendarTarget {
+  readonly iCalUId: ICalUId;
   readonly startsAt: DateTime.Utc;
   readonly link: MeetingLink;
   readonly notetakerName: string;

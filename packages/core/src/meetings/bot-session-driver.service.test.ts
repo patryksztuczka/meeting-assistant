@@ -495,6 +495,7 @@ describe("BotSessionDriver.receive", () => {
           stopRequestedAt: Option.none(),
           transcriptionRequestedAt: Option.none(),
           waitingSince: Option.none(),
+          preJoin: Option.none(),
         }),
       });
 
@@ -581,6 +582,7 @@ describe("BotSessionDriver.receive", () => {
           stopRequestedAt: Option.none(),
           transcriptionRequestedAt: Option.none(),
           waitingSince: Option.none(),
+          preJoin: Option.none(),
         }),
         running: true,
       });

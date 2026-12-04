@@ -12,7 +12,9 @@ import type { BotSessionState, HistoryReason } from "@meeting-assistant/domain/m
 import { DateTime, Duration, Option, Schema } from "effect";
 
 import { botSessionTiming } from "./bot-session-timing.ts";
-import type { BotSessionRecord, SessionChange } from "./meeting.store.ts";
+import type { MeetingStanding } from "./calendar-plan.ts";
+import type { BotSessionRecord, CalendarTarget, SessionChange } from "./meeting.store.ts";
+import { calendarChangeDetail, movedDetail } from "./state-history-text.ts";
 
 export const TranscriptionOutcome = Schema.TaggedUnion({
   Transcribed: {},
@@ -24,6 +26,10 @@ export const TranscriptionOutcome = Schema.TaggedUnion({
 
 export type TranscriptionOutcome = typeof TranscriptionOutcome.Type;
 
+export const CheckOutcome = Schema.Literals(["checked", "unavailable"]);
+
+export type CheckOutcome = typeof CheckOutcome.Type;
+
 export const BotSessionMessage = Schema.TaggedUnion({
   Wake: {},
   Cancel: { by: UserId },
@@ -34,6 +40,7 @@ export const BotSessionMessage = Schema.TaggedUnion({
     seq: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
     tag: Schema.String,
   },
+  CalendarChecked: { scheduledFor: Schema.DateTimeUtc, outcome: CheckOutcome },
 });
 
 export type BotSessionMessage = typeof BotSessionMessage.Type;
@@ -45,6 +52,14 @@ export type MailboxMessage = Extract<
 
 const OptionalTime = Schema.OptionFromNullOr(Schema.DateTimeUtcFromString);
 
+export const PreJoin = Schema.Struct({
+  scheduledFor: Schema.DateTimeUtcFromString,
+  askedAt: Schema.DateTimeUtcFromString,
+  outcome: Schema.Literals(["pending", ...CheckOutcome.literals]),
+});
+
+export type PreJoin = typeof PreJoin.Type;
+
 export const DriverMemory = Schema.Struct({
   attempt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   attemptStartedAt: OptionalTime,
@@ -54,6 +69,7 @@ export const DriverMemory = Schema.Struct({
   stopRequestedAt: OptionalTime,
   transcriptionRequestedAt: OptionalTime,
   waitingSince: OptionalTime,
+  preJoin: Schema.OptionFromOptionalKey(PreJoin),
 });
 
 export type DriverMemory = typeof DriverMemory.Type;
@@ -75,7 +91,7 @@ export const BotCommand = Schema.TaggedUnion({
   StopBot: {},
   KillBot: {},
   RequestTranscription: {},
-  CheckCalendar: {},
+  CheckCalendar: { scheduledFor: Schema.DateTimeUtc },
 });
 
 export type BotCommand = typeof BotCommand.Type;
@@ -120,6 +136,7 @@ export const rebuiltMemory = (session: BotSessionRecord, now: DateTime.Utc): Dri
   stopRequestedAt: Option.none(),
   transcriptionRequestedAt: Option.none(),
   waitingSince: Option.none(),
+  preJoin: Option.none(),
 });
 
 export const memoryFor = (
@@ -148,6 +165,15 @@ const stopBot = BotCommand.cases.StopBot.make({});
 const killBot = BotCommand.cases.KillBot.make({});
 
 const requestTranscription = BotCommand.cases.RequestTranscription.make({});
+
+const CANCELLED_BECAUSE: Record<Exclude<MeetingStanding, "attend">, HistoryReason> = {
+  cancelled: "meeting_cancelled",
+  no_longer_a_meeting: "no_longer_a_meeting",
+  skipped: "skipped",
+  bot_policy: "bot_policy",
+};
+
+const NOT_CHECKED = "calendar not checked";
 
 const keep = (memory: DriverMemory): Decision => ({
   change: Option.none(),
@@ -380,9 +406,27 @@ const onBotReported = (input: StepInput, envelope: BotReportEnvelope): Decision 
 const onUnknownReport = ({ memory, observed }: StepInput, heard: Heard): Decision =>
   keep(Option.getOrElse(heardFrom(heard, memory, observed.now), () => memory));
 
+const recordCheck = (
+  memory: DriverMemory,
+  {
+    scheduledFor,
+    outcome,
+  }: { readonly scheduledFor: DateTime.Utc; readonly outcome: CheckOutcome },
+): DriverMemory =>
+  Option.match(
+    Option.filter(memory.preJoin, (preJoin) =>
+      DateTime.Equivalence(preJoin.scheduledFor, scheduledFor),
+    ),
+    {
+      onNone: () => memory,
+      onSome: (preJoin) => ({ ...memory, preJoin: Option.some({ ...preJoin, outcome }) }),
+    },
+  );
+
 const receiptOf = ({ message, memory }: StepInput): Receipt =>
   BotSessionMessage.match(message, {
     Wake: () => "accepted",
+    CalendarChecked: () => "accepted",
     Cancel: () => "accepted",
     TranscriptionFinished: () => "accepted",
     BotReported: ({ envelope }) => (isStale(envelope, memory) ? "stale_attempt" : "accepted"),
@@ -396,6 +440,7 @@ const transition = (input: StepInput): Decision =>
     TranscriptionFinished: ({ outcome }) => finishTranscription(input, outcome),
     BotReported: ({ envelope }) => onBotReported(input, envelope),
     UnknownReport: (heard) => onUnknownReport(input, heard),
+    CalendarChecked: (checked) => keep(recordCheck(input.memory, checked)),
   });
 
 const isLost = (memory: DriverMemory, { botRunning, now }: Observed): boolean => {
@@ -503,19 +548,25 @@ const whileProcessing = (memory: DriverMemory, { now }: Observed): Decision =>
     ? moveTo("failed", "transcription_timeout", memory, { endedAt: now })
     : keep(memory);
 
+const startFirstAttempt = (
+  session: BotSessionRecord,
+  memory: DriverMemory,
+  now: DateTime.Utc,
+  detail: Option.Option<string>,
+): Decision => {
+  const started = startAttempt(memory, now);
+
+  return moveTo("starting", "bot_started", started, { attempt: started.attempt, detail }, [
+    startBot(session, started),
+  ]);
+};
+
 const onTime = ({ session, observed }: StepInput, memory: DriverMemory): Decision => {
   switch (session.state) {
-    case "scheduled": {
-      if (!reached(observed.now, session.scheduledFor)) {
-        return keep(memory);
-      }
-
-      const started = startAttempt(memory, observed.now);
-
-      return moveTo("starting", "bot_started", started, { attempt: started.attempt }, [
-        startBot(session, started),
-      ]);
-    }
+    case "scheduled":
+      return reached(observed.now, session.scheduledFor)
+        ? startFirstAttempt(session, memory, observed.now, Option.none())
+        : keep(memory);
 
     case "starting":
     case "in_lobby":
@@ -528,6 +579,160 @@ const onTime = ({ session, observed }: StepInput, memory: DriverMemory): Decisio
       return keep(memory);
   }
 };
+
+const joinTimeOf = (target: CalendarTarget): DateTime.Utc =>
+  DateTime.subtractDuration(target.startsAt, botSessionTiming.joinLead);
+
+const checkTimeOf = (target: CalendarTarget): DateTime.Utc =>
+  DateTime.subtractDuration(target.startsAt, botSessionTiming.preJoinLead);
+
+const checkFor = (memory: DriverMemory, scheduledFor: DateTime.Utc): Option.Option<PreJoin> =>
+  Option.filter(memory.preJoin, (preJoin) =>
+    DateTime.Equivalence(preJoin.scheduledFor, scheduledFor),
+  );
+
+const askCalendar = (session: BotSessionRecord, memory: DriverMemory, now: DateTime.Utc) => ({
+  change: Option.none(),
+  memory: {
+    ...memory,
+    preJoin: Option.some({
+      scheduledFor: session.scheduledFor,
+      askedAt: now,
+      outcome: "pending" as const,
+    }),
+  },
+  commands: [BotCommand.cases.CheckCalendar.make({ scheduledFor: session.scheduledFor })],
+});
+
+const calendarUpdate = (
+  session: BotSessionRecord,
+  target: CalendarTarget,
+): Option.Option<ChangeFields> => {
+  const link = target.link !== session.link;
+
+  const name =
+    target.notetakerName !== session.notetakerName || target.chatMessage !== session.chatMessage;
+
+  return link || name
+    ? Option.some({
+        link: target.link,
+        notetakerName: target.notetakerName,
+        chatMessage: target.chatMessage,
+        detail: Option.some(calendarChangeDetail({ link, name })),
+      })
+    : Option.none();
+};
+
+const movedTo = (session: BotSessionRecord, target: CalendarTarget): ChangeFields => {
+  const joinAt = joinTimeOf(target);
+
+  return {
+    scheduledFor: joinAt,
+    detail: Option.some(
+      movedDetail({
+        from: DateTime.addDuration(session.scheduledFor, botSessionTiming.joinLead),
+        to: target.startsAt,
+        joinsAt: joinAt,
+      }),
+    ),
+  };
+};
+
+const followCalendar = (
+  { session, observed }: StepInput,
+  target: CalendarTarget,
+  memory: DriverMemory,
+): Option.Option<Decision> => {
+  const { now } = observed;
+  const { standing } = target;
+
+  switch (session.state) {
+    case "scheduled": {
+      if (standing !== "attend") {
+        return Option.some(
+          moveTo("cancelled", CANCELLED_BECAUSE[standing], memory, { endedAt: now }),
+        );
+      }
+
+      if (!DateTime.Equivalence(joinTimeOf(target), session.scheduledFor)) {
+        return Option.some(moveTo("scheduled", "rescheduled", memory, movedTo(session, target)));
+      }
+
+      return Option.map(calendarUpdate(session, target), (fields) =>
+        moveTo("scheduled", "calendar_updated", memory, fields),
+      );
+    }
+
+    case "starting":
+    case "in_lobby": {
+      if (standing !== "attend") {
+        return Option.some(
+          endAndLeave("cancelled", CANCELLED_BECAUSE[standing], { endedAt: now }, memory, observed),
+        );
+      }
+
+      const waitAgain = { ...memory, waitingSince: Option.none(), stopRequestedAt: Option.none() };
+      const killFirst = observed.botRunning ? [killBot] : [];
+      const tooLate = after(now, botSessionTiming.moveStopsJoin);
+
+      if (DateTime.isGreaterThan(joinTimeOf(target), tooLate)) {
+        return Option.some(
+          moveTo("scheduled", "rescheduled", waitAgain, movedTo(session, target), killFirst),
+        );
+      }
+
+      return target.link === session.link
+        ? Option.none()
+        : Option.map(calendarUpdate(session, target), (fields) =>
+            moveTo("scheduled", "calendar_updated", waitAgain, fields, killFirst),
+          );
+    }
+
+    default:
+      return Option.none();
+  }
+};
+
+const beforeCalendarJoin = (
+  session: BotSessionRecord,
+  target: CalendarTarget,
+  memory: DriverMemory,
+  now: DateTime.Utc,
+): Decision => {
+  if (!reached(now, checkTimeOf(target))) {
+    return keep(memory);
+  }
+
+  return Option.match(checkFor(memory, session.scheduledFor), {
+    onNone: () => askCalendar(session, memory, now),
+    onSome: ({ outcome, askedAt }) => {
+      if (reached(now, session.scheduledFor)) {
+        return startFirstAttempt(
+          session,
+          memory,
+          now,
+          outcome === "checked" ? Option.none() : Option.some(NOT_CHECKED),
+        );
+      }
+
+      const askAgain =
+        outcome !== "checked" && reached(now, after(askedAt, botSessionTiming.wakeEvery));
+
+      return askAgain ? askCalendar(session, memory, now) : keep(memory);
+    },
+  });
+};
+
+const reconcile = (input: StepInput, memory: DriverMemory): Decision =>
+  Option.match(input.session.target, {
+    onNone: () => onTime(input, memory),
+    onSome: (target) =>
+      Option.getOrElse(followCalendar(input, target, memory), () =>
+        input.session.state === "scheduled"
+          ? beforeCalendarJoin(input.session, target, memory, input.observed.now)
+          : onTime(input, memory),
+      ),
+  });
 
 const settled = (
   decision: Decision,
@@ -607,7 +812,45 @@ const settleEnded = (
   return graceOver ? settled(decision, soon, { commands: [killBot] }) : settled(decision, soon);
 };
 
-const settle = (decision: Decision, { session, observed }: StepInput): Settled => {
+const calendarWake = (
+  decision: Decision,
+  session: BotSessionRecord,
+  target: CalendarTarget,
+  now: DateTime.Utc,
+): DateTime.Utc => {
+  const soon = after(now, botSessionTiming.wakeEvery);
+  const atOrSoon = (moment: DateTime.Utc) => (reached(now, moment) ? soon : moment);
+
+  if (Option.isSome(decision.change)) {
+    return soon;
+  }
+
+  return Option.match(checkFor(decision.memory, session.scheduledFor), {
+    onNone: () => atOrSoon(checkTimeOf(target)),
+    onSome: ({ outcome, askedAt }) => {
+      switch (outcome) {
+        case "pending":
+          return soon;
+        case "checked":
+          return atOrSoon(session.scheduledFor);
+        case "unavailable":
+          return atOrSoon(
+            DateTime.min(after(askedAt, botSessionTiming.wakeEvery), session.scheduledFor),
+          );
+      }
+    },
+  });
+};
+
+const scheduledWake = (decision: Decision, { session, observed }: StepInput): DateTime.Utc =>
+  Option.match(session.target, {
+    onNone: () => session.scheduledFor,
+    onSome: (target) => calendarWake(decision, session, target, observed.now),
+  });
+
+const settle = (decision: Decision, input: StepInput): Settled => {
+  const { session, observed } = input;
+
   const state = Option.match(decision.change, {
     onNone: () => session.state,
     onSome: (change) => change.state,
@@ -615,7 +858,7 @@ const settle = (decision: Decision, { session, observed }: StepInput): Settled =
 
   switch (state) {
     case "scheduled":
-      return settled(decision, Option.some(session.scheduledFor));
+      return settled(decision, Option.some(scheduledWake(decision, input)));
     case "starting":
     case "in_lobby":
     case "recording":
@@ -629,7 +872,7 @@ const settle = (decision: Decision, { session, observed }: StepInput): Settled =
 
 export const step = (input: StepInput): Step => {
   const moved = transition(input);
-  const decision = Option.isSome(moved.change) ? moved : onTime(input, moved.memory);
+  const decision = Option.isSome(moved.change) ? moved : reconcile(input, moved.memory);
 
   return { ...settle(decision, input), receipt: receiptOf(input) };
 };

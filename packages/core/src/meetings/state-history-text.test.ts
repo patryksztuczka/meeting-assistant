@@ -77,4 +77,46 @@ describe("historyText", () => {
       "Cancelled by the Owner. Nothing will be transcribed.",
     );
   });
+
+  it("says where a moved meeting went and when the Notetaker joins", () => {
+    assert.strictEqual(
+      historyText(
+        entry("scheduled", "rescheduled", "10:00 to 11:00; the Notetaker joins at 10:59"),
+        rules,
+      ),
+      "Moved from 10:00 to 11:00; the Notetaker joins at 10:59.",
+    );
+  });
+
+  it("says what the calendar changed", () => {
+    assert.strictEqual(
+      historyText(entry("scheduled", "calendar_updated", "the Meeting Link"), rules),
+      "The calendar changed the Meeting Link.",
+    );
+  });
+
+  it("says when the Notetaker starts without the Pre-join check", () => {
+    assert.strictEqual(
+      historyText(entry("starting", "bot_started", "calendar not checked"), rules),
+      "The Notetaker is starting with the meeting details it had, because the calendar could not be checked.",
+    );
+    assert.strictEqual(
+      historyText(entry("starting", "bot_started"), rules),
+      "The Notetaker is starting.",
+    );
+  });
+
+  it("says why the calendar called off a Notetaker", () => {
+    assert.deepStrictEqual(
+      (["meeting_cancelled", "no_longer_a_meeting", "skipped", "bot_policy"] as const).map(
+        (reason) => historyText(entry("cancelled", reason), rules),
+      ),
+      [
+        "The meeting was cancelled in the calendar.",
+        "The calendar event no longer has a meeting the Notetaker can join.",
+        "The Owner skipped this meeting.",
+        "The Owner's Bot Policy sends no Notetaker to this meeting.",
+      ],
+    );
+  });
 });

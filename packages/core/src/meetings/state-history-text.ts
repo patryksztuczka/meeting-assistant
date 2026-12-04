@@ -1,5 +1,5 @@
 import type { BotSessionState, HistoryReason } from "@meeting-assistant/domain/meetings/meeting";
-import { Duration, Option } from "effect";
+import { DateTime, Duration, Option } from "effect";
 
 import { botSessionTiming } from "./bot-session-timing.ts";
 import type { BotSessionRules, HistoryEntryRecord } from "./meeting.store.ts";
@@ -18,6 +18,45 @@ const formatDuration = (duration: Duration.Duration): string => {
   return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
 };
 
+const twoDigits = (value: number): string => value.toString().padStart(2, "0");
+
+const clockOf = (time: DateTime.Utc): string => {
+  const { hour, minute } = DateTime.toParts(time);
+
+  return `${twoDigits(hour)}:${twoDigits(minute)}`;
+};
+
+const dayOf = (time: DateTime.Utc): string => {
+  const { year, month, day } = DateTime.toParts(time);
+
+  return `${year}-${twoDigits(month)}-${twoDigits(day)}`;
+};
+
+const timeAfter = (reference: DateTime.Utc, time: DateTime.Utc): string =>
+  dayOf(time) === dayOf(reference) ? clockOf(time) : `${dayOf(time)} ${clockOf(time)}`;
+
+export interface Move {
+  readonly from: DateTime.Utc;
+  readonly to: DateTime.Utc;
+  readonly joinsAt: DateTime.Utc;
+}
+
+export const movedDetail = ({ from, to, joinsAt }: Move): string =>
+  `${clockOf(from)} to ${timeAfter(from, to)}; the Notetaker joins at ${timeAfter(to, joinsAt)}`;
+
+export interface CalendarChange {
+  readonly link: boolean;
+  readonly name: boolean;
+}
+
+export const calendarChangeDetail = ({ link, name }: CalendarChange): string => {
+  const changed = [link ? "the Meeting Link" : null, name ? "the Notetaker's name" : null].filter(
+    (part) => part !== null,
+  );
+
+  return changed.join(" and ");
+};
+
 const withDetail = (sentence: string, detail: Option.Option<string>): string =>
   Option.match(detail, {
     onNone: () => `${sentence}.`,
@@ -28,8 +67,15 @@ type Entry = Pick<HistoryEntryRecord, "state" | "reason" | "detail">;
 
 const sentences: Record<HistoryReason, (entry: Entry, rules: BotSessionRules) => string> = {
   sent: () => "Notetaker sent.",
-  rescheduled: () => "Moved to the meeting's new start time.",
-  bot_started: () => "The Notetaker is starting.",
+  rescheduled: ({ detail }) =>
+    Option.match(detail, {
+      onNone: () => "Moved to the meeting's new start time.",
+      onSome: (move) => `Moved from ${move}.`,
+    }),
+  bot_started: ({ detail }) =>
+    Option.isSome(detail)
+      ? "The Notetaker is starting with the meeting details it had, because the calendar could not be checked."
+      : "The Notetaker is starting.",
   lobby_reached: () => "The Notetaker is waiting in the lobby to be let in.",
   admitted: () => "The Notetaker was let in and is recording.",
   container_lost: () => "The Notetaker lost its connection and is rejoining.",
@@ -59,7 +105,11 @@ const sentences: Record<HistoryReason, (entry: Entry, rules: BotSessionRules) =>
   transcription_timeout: () =>
     `The Transcript was not ready within ${formatDuration(botSessionTiming.transcriptionTimeout)}, so it was given up.`,
   calendar_scheduled: () => "Notetaker scheduled from the calendar.",
-  calendar_updated: () => "The calendar changed the Meeting Link or the Notetaker's name.",
+  calendar_updated: ({ detail }) =>
+    Option.match(detail, {
+      onNone: () => "The calendar changed the Meeting Link or the Notetaker's name.",
+      onSome: (changed) => `The calendar changed ${changed}.`,
+    }),
   meeting_cancelled: () => "The meeting was cancelled in the calendar.",
   no_longer_a_meeting: () => "The calendar event no longer has a meeting the Notetaker can join.",
   skipped: () => "The Owner skipped this meeting.",
