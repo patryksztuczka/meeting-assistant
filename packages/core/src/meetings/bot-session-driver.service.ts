@@ -97,13 +97,13 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
         const first = yield* commitOnce(input);
 
         if (Option.isSome(first)) {
-          return first.value;
+          return first;
         }
 
         const fresh = yield* load;
 
         if (Option.isNone(fresh)) {
-          return yield* unavailable("the Bot Session disappeared while deciding");
+          return Option.none<Step>();
         }
 
         const second = yield* commitOnce({ ...input, session: fresh.value });
@@ -114,7 +114,21 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
           return yield* unavailable("the Bot Session changed twice while deciding");
         }
 
-        return second.value;
+        return second;
+      });
+
+      const vanished = Effect.gen(function* () {
+        const leftover = yield* runner.observe;
+
+        if (leftover.running) {
+          yield* runner.kill;
+        }
+
+        yield* host.forget;
+        yield* Ref.set(loaded, Option.none());
+        yield* Effect.logWarning("Bot Session to drive not found", { botSessionId });
+
+        return "unknown_session" as const;
       });
 
       const requestTranscription = (memory: DriverMemory, now: DateTime.Utc) =>
@@ -154,27 +168,24 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
         const session = yield* current;
 
         if (Option.isNone(session)) {
-          const leftover = yield* runner.observe;
-
-          if (leftover.running) {
-            yield* runner.kill;
-          }
-
-          yield* host.forget;
-          yield* Effect.logWarning("Bot Session to drive not found", { botSessionId });
-
-          return "unknown_session" as const;
+          return yield* vanished;
         }
 
         const kept = yield* host.loadMemory;
         const observation = yield* runner.observe;
 
-        const decided = yield* decide({
+        const decision = yield* decide({
           session: session.value,
           memory: memoryFor(kept, session.value, now),
           observed: { botRunning: observation.running, now },
           message,
         });
+
+        if (Option.isNone(decision)) {
+          return yield* vanished;
+        }
+
+        const decided = decision.value;
 
         const stateAfter = Option.match(decided.change, {
           onNone: () => session.value.state,

@@ -590,6 +590,45 @@ describe("BotSessionDriver.receive", () => {
     }),
   );
 
+  it.effect("kills the Bot and forgets when its Bot Session vanishes before a commit", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:30");
+
+      const recording: BotSessionRecord = {
+        ...scheduledSession,
+        state: "recording",
+        attempt: 1,
+        recordingStartedAt: Option.some(at("10:05")),
+      };
+
+      const exists = yield* Ref.make(true);
+
+      const { world, driver } = yield* makeWorld({
+        session: recording,
+        running: true,
+        store: () => ({
+          loadBotSession: () =>
+            Effect.map(Ref.get(exists), (found) =>
+              found ? Option.some(recording) : Option.none(),
+            ),
+          commitChange: () => Effect.succeed("stale" as const),
+        }),
+      });
+
+      yield* driver.receive(heartbeat(1, 0));
+      yield* Ref.set(exists, false);
+
+      const receipt = yield* driver.receive(
+        reported(1, 1, BotReport.cases.Left.make({ reason: "stop_signal" })),
+      );
+
+      assert.strictEqual(receipt, "unknown_session");
+      assert.deepStrictEqual(yield* Ref.get(world.log), ["kill"]);
+      assert.isTrue(Option.isNone(yield* Ref.get(world.memory)));
+      assert.isTrue(Option.isNone(yield* Ref.get(world.alarm)));
+    }),
+  );
+
   it.effect("forgets its memory when the Bot Session no longer exists", () =>
     Effect.gen(function* () {
       yield* atTime("10:30");
