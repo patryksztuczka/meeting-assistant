@@ -23,9 +23,6 @@
       "path": "packages/domain"
     },
     {
-      "path": "packages/mail"
-    },
-    {
       "path": "packages/microsoft-graph"
     },
     {
