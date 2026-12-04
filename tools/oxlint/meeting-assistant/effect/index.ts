@@ -12,6 +12,7 @@ import { noDomainAdaptersRule } from "./rules/no-domain-adapters.ts";
 import { noDomainSqlRule } from "./rules/no-domain-sql.ts";
 import { noErrorInstanceofRule } from "./rules/no-error-instanceof.ts";
 import { noErrorSubclassRule } from "./rules/no-error-subclass.ts";
+import { noForeignPortsRule } from "./rules/no-foreign-ports.ts";
 import { noNewPromiseRule } from "./rules/no-new-promise.ts";
 import { noStoreFakesRule } from "./rules/no-store-fakes.ts";
 import { noThrowInEffectRule } from "./rules/no-throw-in-effect.ts";
@@ -40,6 +41,7 @@ const effectPlugin = eslintCompatPlugin({
     "no-domain-sql": noDomainSqlRule,
     "no-error-instanceof": noErrorInstanceofRule,
     "no-error-subclass": noErrorSubclassRule,
+    "no-foreign-ports": noForeignPortsRule,
     "no-new-promise": noNewPromiseRule,
     "no-store-fakes": noStoreFakesRule,
     "no-throw-in-effect": noThrowInEffectRule,

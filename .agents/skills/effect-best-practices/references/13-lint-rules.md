@@ -82,6 +82,7 @@ On `apps/api`, `apps/bot`, `apps/cli`, `apps/infra` and `packages/domain`.
 | `no-domain-sql`              | a core module, tests included, importing SQL packages or `@meeting-assistant/database`; a `*.repository.ts` in core | 05    |
 | `no-error-instanceof`        | `instanceof` a class whose name ends in `Error`                                                                     | 02    |
 | `no-error-subclass`          | `class X extends Error` or another built-in error                                                                   | 02    |
+| `no-foreign-ports`           | a core context importing another context's port (a `*Store` or a listed port); it calls that context's service      | 05    |
 | `no-new-promise`             | `new Promise(…)`                                                                                                    | 09    |
 | `no-store-fakes`             | `layerTest` or `inMemory` on a `*Store` service                                                                     | 05    |
 | `no-throw-in-effect`         | `throw` inside `Effect.gen` or `Effect.fn`                                                                          | 02    |
@@ -104,6 +105,7 @@ No rule checks bounded concurrency or the reason for a detached fork ([09](09-co
 | `run-only-in-entry-points` `allow` | `apps/cli/src/main.ts`, `**/vitest.global-setup.ts`                                                                                                                  |
 | `layer-config-only-in-roots` roots | `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`, `apps/cli/src/commands/*.ts`                                                        |
 | `module-boundaries`                | `sourceRoot: packages/core/src`, `indexOnly: packages/*/src/**`, `rootFiles: apps/*/src/*`                                                                           |
+| `no-foreign-ports`                 | `sourceRoot: packages/core/src`, `ports`: every port in core whose name does not end in `Store`; add a new port there                                                |
 | `service-id-matches-path`          | prefix `meeting-assistant/core`, `sourceRoot: packages/core/src`, extra root `packages/*/src` → `meeting-assistant/*` (the folder name fills `*`), `idSource: class` |
 | `effectRules` override `files`     | `apps/api`, `apps/bot`, `apps/cli`, `apps/infra`, `packages/**`                                                                                                      |
 | `tagged-error-naming`              | `filePattern: \.errors\.ts$`                                                                                                                                         |
