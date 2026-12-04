@@ -37,6 +37,8 @@ export {
 
 export type { PlanInput } from "./calendar-plan.ts";
 
+export { standingOf } from "./calendar-planning.ts";
+
 export { BotSessionRules, MeetingStore } from "./meeting.store.ts";
 
 export type {
