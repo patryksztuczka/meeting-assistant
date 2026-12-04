@@ -1,10 +1,23 @@
 export { GraphCalendarSource } from "./graph-calendar-source.ts";
 
-export { GraphCalendarSubscriptions } from "./graph-calendar-subscriptions.ts";
+export {
+  GraphCalendarSubscriptions,
+  LIFECYCLE_PATH,
+  NOTIFICATIONS_PATH,
+} from "./graph-calendar-subscriptions.ts";
 
 export { GraphDirectory } from "./graph-directory.ts";
 
 export { GraphMicrosoftTenant } from "./graph-microsoft-tenant.ts";
+
+export {
+  decodeChangeNotifications,
+  decodeLifecycleNotifications,
+  validationResponse,
+  validationTokenOf,
+} from "./graph-notifications.ts";
+
+export { GraphNotificationError } from "./graph.errors.ts";
 
 export { MicrosoftApp, notificationOriginOf } from "./microsoft-app.ts";
 
