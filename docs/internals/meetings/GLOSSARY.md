@@ -7,7 +7,7 @@ Which meetings a Notetaker attends, for whom, and what happened when it tried. M
 ### Meetings
 
 **Meeting**:
-One meeting a Notetaker may attend. It is either a Calendar Event or Occurrence with a Meeting Link, counted once however many Members' calendars hold a copy because the copies share an iCalUId (Meetings ADR 0003), or an Ad-hoc Meeting.
+One meeting a Notetaker may attend. It is either a Calendar Event or Occurrence with a Meeting Link, counted once however many Members' calendars hold a copy because the copies share an iCalUId (Meetings ADR 0003), or an Ad-hoc Meeting. A private Calendar Event never becomes a Meeting.
 _Avoid_: Event, call, appointment, session, occurrence
 
 **Ad-hoc Meeting**:
@@ -67,7 +67,7 @@ _Avoid_: Accepted, approved, let through
 ### Bot Sessions
 
 **Bot Session**:
-One attempt of the Bot to attend a Meeting, from the moment it is scheduled until it ends. A rejoin after a lost container stays in the same Bot Session; sending a Notetaker again after one ended starts a new Bot Session.
+One attempt of the Bot to attend a Meeting, from the moment it is scheduled until it ends. A rejoin after a lost container stays in the same Bot Session; sending a Notetaker again after one ended starts a new Bot Session, and so does a calendar Meeting moving to a later start after its last Bot Session ended not admitted or failed (Meetings ADR 0006).
 _Avoid_: Session (alone: that is Identity's), job, run, bot instance
 
 **Bot Session state**:
@@ -83,11 +83,11 @@ The ending of a Bot Session that could not do its work, such as a Bot that could
 _Avoid_: Errored, crashed, broken
 
 **Cancelled**:
-The ending of a Bot Session stopped before it finished: by a Member, by a Skip, or because its Calendar Event was cancelled.
+The ending of a Bot Session stopped before it finished: by a Member, by a Skip, by its Owner's Bot Policy, or because its Calendar Event was cancelled or no longer makes a Meeting.
 _Avoid_: Aborted, stopped, deleted, skipped
 
 **Reschedule**:
-Moving a scheduled Bot Session to its Meeting's new start after the Calendar Event moved. It stays the same Bot Session.
+Moving a Bot Session that is not yet recording to its Meeting's new start after the Calendar Event moved. A Notetaker that was starting or waiting in the Lobby leaves, and the Bot Session is scheduled again for the new start. It stays the same Bot Session (Meetings ADR 0006).
 _Avoid_: Move (for a Bot Session), rebook, re-create
 
 **Pre-join check**:
@@ -95,7 +95,7 @@ Fetching a Meeting's Calendar Event fresh from Microsoft just before its Bot Ses
 _Avoid_: Final sync, last-minute check, preflight
 
 **State history**:
-The timed record of a Bot Session's state changes and Reschedules, each with its reason. It is how a Member learns what happened to a Meeting.
+The timed record of a Bot Session's state changes, Reschedules and calendar updates, each with its reason. It is how a Member learns what happened to a Meeting.
 _Avoid_: Log, audit log, events, timeline
 
 ### What the Bot records

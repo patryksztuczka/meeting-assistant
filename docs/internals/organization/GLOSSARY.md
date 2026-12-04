@@ -33,11 +33,11 @@ Reading the Organization's people from Microsoft Entra: a person added to the te
 _Avoid_: Import, member sync, provisioning
 
 **Admin**:
-A Member who may change the Organization: create the Connection and set the Organization Policy. It has nothing to do with Microsoft's administrator roles.
+A Member who may change the Organization: create the Connection, set the Organization Policy and make another Member an Admin or take the role away. It has nothing to do with Microsoft's administrator roles.
 _Avoid_: Administrator, owner, superuser, manager
 
 **Bootstrap Admin**:
-The first Admin: the Member whose email the deployment names at setup, who becomes an Admin at their first Sign-in. Nobody else becomes an Admin on their own.
+The first Admin: the Member whose email the deployment names at setup, who becomes an Admin at their first Sign-in (Organization ADR 0001). Nobody else becomes an Admin on their own.
 _Avoid_: Root, super admin, first user
 
 ### Policy

@@ -30,6 +30,10 @@ _Avoid_: Host, owner (a Meetings term), creator, sender
 A person a Calendar Event invites, with their response: accepted, tentative, declined or none yet. An Attendee may be outside the Organization.
 _Avoid_: Participant, invitee, guest, recipient
 
+**Private event**:
+A Calendar Event its Organizer marked private. Calendar keeps its time and Attendees but never its subject.
+_Avoid_: Confidential, hidden, personal event
+
 **Cancelled event**:
 A Calendar Event its Organizer called off.
 _Avoid_: Deleted event, removed event
@@ -51,6 +55,10 @@ _Avoid_: Webhook, push, callback, event
 **Reconciliation**:
 Reading Members' calendars from Graph on a schedule and comparing them with what Calendar holds, so a change no Change notification reported is still found.
 _Avoid_: Resync, poll, sweep, refresh, full sync
+
+**Sync job**:
+One piece of background work that keeps Calendar Events, Members or Meetings current, such as reading one Member's calendar, renewing a Graph Subscription or running a Directory sync. Every Sync job waits in one queue and is retried on its own (Calendar ADR 0001).
+_Avoid_: Task, sync, background job, message
 
 ### Borrowed terms
 
