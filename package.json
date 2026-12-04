@@ -31,7 +31,6 @@
     "sources:fetch": "node scripts/fetch-sources.mjs",
     "dev:status": "node scripts/dev.mjs status",
     "cli": "node scripts/dev.mjs cli",
-    "github:apply": "node scripts/github-apply.mjs",
     "browser": "agent-browser",
     "pr-evidence": "node .agents/skills/file-pr/scripts/pr-evidence.mjs",
     "device": "agent-device"
