@@ -1,7 +1,7 @@
 create table "transcripts" (
   "id" uuid primary key default gen_random_uuid(),
-  "meetingId" uuid not null,
-  "botSessionId" uuid not null unique,
+  "meetingId" uuid not null references "meetings" ("id") on delete cascade,
+  "botSessionId" uuid not null unique references "bot_sessions" ("id") on delete cascade,
   "recordingStartedAt" timestamptz not null,
   "speakers" jsonb not null,
   "createdAt" timestamptz not null

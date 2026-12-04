@@ -1,30 +1,69 @@
 import { assert, describe, layer } from "@effect/vitest";
+import { MeetingStore } from "@meeting-assistant/core/meetings";
+import type { SentBot } from "@meeting-assistant/core/meetings";
+import { LeaveRules } from "@meeting-assistant/core/organization";
 import { TranscriptStore } from "@meeting-assistant/core/transcripts";
 import type { NewTranscript } from "@meeting-assistant/core/transcripts";
-import { BotSessionId, MeetingId } from "@meeting-assistant/domain/meetings/meeting";
+import { UserId } from "@meeting-assistant/domain/identity/user";
+import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
 import { Segment } from "@meeting-assistant/domain/transcripts/transcript";
-import { Array, DateTime, Effect, Layer, Option, Schema } from "effect";
+import { Array, DateTime, Duration, Effect, Exit, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
+import { MeetingRepositoryLayer } from "./meeting.repository.ts";
 import { PgTestLayer } from "./testing/pg-test.ts";
 import { TranscriptRepositoryLayer } from "./transcript.repository.ts";
 
-const meetingId = MeetingId.make("0b7e1d2c-3a4f-4b5c-8d6e-7f8091a2b3c4");
+const alice = UserId.make("user-alice");
 
-const otherMeetingId = MeetingId.make("1c8f2e3d-4b5a-4c6d-9e7f-8091a2b3c4d5");
+const sentAt = DateTime.makeUnsafe("2026-12-04T09:55:00.000Z");
 
-const firstSession = BotSessionId.make("6c1f3a52-2b4e-4d7a-9f0e-1a2b3c4d5e6f");
+let nextLinkNumber = 1;
 
-const replacedSession = BotSessionId.make("c27f9ab8-8bae-4d3a-9f6e-708192a3b4c5");
+const freshLink = () => MeetingLink.make(`https://teams.microsoft.com/meet/${nextLinkNumber++}`);
 
-const rejoinSession = BotSessionId.make("7d2a4b63-3c5f-4e8b-8a1f-2b3c4d5e6f70");
+const sendBot = (link: MeetingLink, at: DateTime.Utc = sentAt) =>
+  Effect.gen(function* () {
+    const meetings = yield* MeetingStore;
+
+    return yield* meetings.sendAdHoc({
+      ownerId: alice,
+      link,
+      platform: "teams",
+      sentAt: at,
+      reuseSince: DateTime.subtract(at, { minutes: 60 }),
+      notetakerName: "Alice Notetaker",
+      chatMessage: "Recording a transcript for Alice",
+      rules: {
+        lobbyTimeout: Duration.minutes(30),
+        leaveRules: new LeaveRules({
+          aloneLimit: Duration.minutes(2),
+          recordLimit: Duration.hours(4),
+        }),
+      },
+    });
+  });
+
+const sentBotSession = Effect.suspend(() => sendBot(freshLink()));
+
+const seedUsers = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  yield* sql`
+    insert into "users" ("id", "name", "email", "emailVerified")
+    values ('user-alice', 'Alice', 'alice@example.com', true)
+  `;
+});
 
 const segment = (speaker: string, startMs: number, endMs: number, text: string) =>
   new Segment({ speaker, startMs, endMs, text });
 
-const transcript = (overrides: Partial<NewTranscript> = {}): NewTranscript => ({
-  meetingId,
-  botSessionId: firstSession,
+const transcript = (
+  sent: Pick<SentBot, "meetingId" | "botSessionId">,
+  overrides: Partial<NewTranscript> = {},
+): NewTranscript => ({
+  meetingId: sent.meetingId,
+  botSessionId: sent.botSessionId,
   recordingStartedAt: DateTime.makeUnsafe("2026-12-04T10:00:00.000Z"),
   speakers: ["Alice", "Bob"],
   segments: [
@@ -66,19 +105,23 @@ const latestFor = (id: MeetingId) =>
     return Option.getOrThrow(found);
   });
 
-const TranscriptStoreOnPostgres = TranscriptRepositoryLayer.pipe(Layer.provideMerge(PgTestLayer));
+const TranscriptStoreOnPostgres = Layer.mergeAll(
+  TranscriptRepositoryLayer,
+  MeetingRepositoryLayer,
+).pipe(Layer.provideMerge(Layer.effectDiscard(seedUsers).pipe(Layer.provideMerge(PgTestLayer))));
 
 describe("TranscriptStore on Postgres", () => {
-  layer(TranscriptStoreOnPostgres)((it) => {
+  layer(TranscriptStoreOnPostgres, { excludeTestServices: true })((it) => {
     it.effect("stores a Transcript and reads it back with its Segments in order", () =>
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
+        const sent = yield* sentBotSession;
 
-        const id = yield* store.replace(transcript());
-        const found = yield* latestFor(meetingId);
+        const id = yield* store.replace(transcript(sent));
+        const found = yield* latestFor(sent.meetingId);
 
         assert.strictEqual(found.id, id);
-        assert.strictEqual(found.botSessionId, firstSession);
+        assert.strictEqual(found.botSessionId, sent.botSessionId);
         assert.strictEqual(
           DateTime.formatIso(found.recordingStartedAt),
           "2026-12-04T10:00:00.000Z",
@@ -95,23 +138,23 @@ describe("TranscriptStore on Postgres", () => {
     it.effect("leaves one Transcript and one set of Segments when replaced twice", () =>
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
+        const sent = yield* sentBotSession;
 
+        yield* store.replace(transcript(sent));
         yield* store.replace(
-          transcript({ meetingId: otherMeetingId, botSessionId: replacedSession }),
-        );
-        yield* store.replace(
-          transcript({
-            meetingId: otherMeetingId,
-            botSessionId: replacedSession,
+          transcript(sent, {
             speakers: ["Alice"],
             segments: [segment("Alice", 500, 2_000, "Again.")],
             createdAt: DateTime.makeUnsafe("2026-12-04T12:00:00.000Z"),
           }),
         );
 
-        const found = yield* latestFor(otherMeetingId);
+        const found = yield* latestFor(sent.meetingId);
 
-        assert.deepStrictEqual(yield* countFor(replacedSession), { transcripts: 1, segments: 1 });
+        assert.deepStrictEqual(yield* countFor(sent.botSessionId), {
+          transcripts: 1,
+          segments: 1,
+        });
         assert.deepStrictEqual(found.speakers, ["Alice"]);
         assert.deepStrictEqual(plain(found.segments), [
           { speaker: "Alice", startMs: 500, endMs: 2_000, text: "Again." },
@@ -123,13 +166,12 @@ describe("TranscriptStore on Postgres", () => {
     it.effect("leaves one Transcript when two replaces race", () =>
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const racing = BotSessionId.make("8e3b5c74-4d6a-4f9c-9b2a-3c4d5e6f7081");
+        const racing = yield* sentBotSession;
 
         yield* Effect.all(
           Array.makeBy(4, (index) =>
             store.replace(
-              transcript({
-                botSessionId: racing,
+              transcript(racing, {
                 segments: [segment("Alice", index, index + 1, `run ${index}`)],
               }),
             ),
@@ -137,41 +179,46 @@ describe("TranscriptStore on Postgres", () => {
           { concurrency: "unbounded" },
         );
 
-        assert.deepStrictEqual(yield* countFor(racing), { transcripts: 1, segments: 1 });
+        assert.deepStrictEqual(yield* countFor(racing.botSessionId), {
+          transcripts: 1,
+          segments: 1,
+        });
       }),
     );
 
     it.effect("finds the newest Transcript of a Meeting", () =>
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const rejoined = MeetingId.make("2d9a3f4e-5c6b-4d7e-8f80-91a2b3c4d5e6");
+        const meetings = yield* MeetingStore;
+        const link = freshLink();
+        const first = yield* sendBot(link);
+
+        yield* meetings.commitChange(first.botSessionId, 0, {
+          state: "cancelled",
+          reason: "cancelled_by_owner",
+          detail: Option.none(),
+        });
+
+        const second = yield* sendBot(link, DateTime.add(sentAt, { minutes: 10 }));
 
         yield* store.replace(
-          transcript({
-            meetingId: rejoined,
-            botSessionId: BotSessionId.make("9f4c6d85-5e7b-4a0d-8c3b-4d5e6f708192"),
-            createdAt: DateTime.makeUnsafe("2026-12-04T11:00:00.000Z"),
-          }),
+          transcript(first, { createdAt: DateTime.makeUnsafe("2026-12-04T11:00:00.000Z") }),
         );
         yield* store.replace(
-          transcript({
-            meetingId: rejoined,
-            botSessionId: rejoinSession,
-            createdAt: DateTime.makeUnsafe("2026-12-04T13:00:00.000Z"),
-          }),
+          transcript(second, { createdAt: DateTime.makeUnsafe("2026-12-04T13:00:00.000Z") }),
         );
 
-        assert.strictEqual((yield* latestFor(rejoined)).botSessionId, rejoinSession);
+        assert.strictEqual(second.meetingId, first.meetingId);
+        assert.strictEqual((yield* latestFor(first.meetingId)).botSessionId, second.botSessionId);
       }),
     );
 
     it.effect("finds nothing for a Meeting without a Transcript", () =>
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
+        const sent = yield* sentBotSession;
 
-        const found = yield* store.findLatestForMeeting(
-          MeetingId.make("3e0b4a5f-6d7c-4e8f-9a91-a2b3c4d5e6f7"),
-        );
+        const found = yield* store.findLatestForMeeting(sent.meetingId);
 
         assert.isTrue(Option.isNone(found));
       }),
@@ -180,25 +227,18 @@ describe("TranscriptStore on Postgres", () => {
     it.effect("stores a Transcript with no Segments", () =>
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const silent = MeetingId.make("4f1c5b60-7e8d-4f90-8ba2-b3c4d5e6f708");
+        const silent = yield* sentBotSession;
 
-        yield* store.replace(
-          transcript({
-            meetingId: silent,
-            botSessionId: BotSessionId.make("a05d7e96-6f8c-4b1e-9d4c-5e6f708192a3"),
-            speakers: [],
-            segments: [],
-          }),
-        );
+        yield* store.replace(transcript(silent, { speakers: [], segments: [] }));
 
-        assert.deepStrictEqual((yield* latestFor(silent)).segments, []);
+        assert.deepStrictEqual((yield* latestFor(silent.meetingId)).segments, []);
       }),
     );
 
     it.effect("stores the Segments of a four-hour meeting", () =>
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const long = MeetingId.make("5a2d6c71-8f9e-4a01-9cb3-c4d5e6f70819");
+        const long = yield* sentBotSession;
 
         const segments = Array.makeBy(5_000, (index) =>
           segment(
@@ -209,17 +249,45 @@ describe("TranscriptStore on Postgres", () => {
           ),
         );
 
-        yield* store.replace(
-          transcript({
-            meetingId: long,
-            botSessionId: BotSessionId.make("b16e8fa7-7a9d-4c2f-8e5d-6f708192a3b4"),
-            segments,
-          }),
-        );
+        yield* store.replace(transcript(long, { segments }));
 
-        const found = yield* latestFor(long);
+        const found = yield* latestFor(long.meetingId);
         assert.strictEqual(found.segments.length, 5_000);
         assert.deepStrictEqual(plain(found.segments.slice(4_998)), plain(segments.slice(4_998)));
+      }),
+    );
+
+    it.effect("refuses a Transcript for a Bot Session that does not exist", () =>
+      Effect.gen(function* () {
+        const store = yield* TranscriptStore;
+        const sent = yield* sentBotSession;
+
+        const refused = yield* Effect.exit(
+          store.replace(
+            transcript(sent, {
+              botSessionId: BotSessionId.make("00000000-0000-4000-8000-000000000000"),
+            }),
+          ),
+        );
+
+        assert.isTrue(Exit.isFailure(refused));
+      }),
+    );
+
+    it.effect("deletes a Meeting's Transcripts and Segments with the Meeting", () =>
+      Effect.gen(function* () {
+        const store = yield* TranscriptStore;
+        const sql = yield* SqlClient.SqlClient;
+        const sent = yield* sentBotSession;
+
+        yield* store.replace(transcript(sent));
+        yield* sql`delete from "meetings" where "id" = ${sent.meetingId}`;
+
+        assert.deepStrictEqual(yield* countFor(sent.botSessionId), {
+          transcripts: 0,
+          segments: 0,
+        });
+        assert.isTrue(Option.isNone(yield* store.findLatestForMeeting(sent.meetingId)));
       }),
     );
   });
