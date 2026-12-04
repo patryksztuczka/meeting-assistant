@@ -3,10 +3,10 @@ import { MeetingStore } from "@meeting-assistant/core/meetings";
 import type { SentBot } from "@meeting-assistant/core/meetings";
 import { LeaveRules } from "@meeting-assistant/core/organization";
 import { TranscriptStore } from "@meeting-assistant/core/transcripts";
-import type { NewTranscript } from "@meeting-assistant/core/transcripts";
+import type { NewTranscript, SegmentSearch } from "@meeting-assistant/core/transcripts";
 import { UserId } from "@meeting-assistant/domain/identity/user";
 import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
-import { Segment } from "@meeting-assistant/domain/transcripts/transcript";
+import { SearchQuery, Segment } from "@meeting-assistant/domain/transcripts/transcript";
 import { Array, DateTime, Duration, Effect, Exit, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -103,6 +103,40 @@ const latestFor = (id: MeetingId) =>
     assert.isTrue(Option.isSome(found));
 
     return Option.getOrThrow(found);
+  });
+
+const searchIn = (
+  meetingIds: ReadonlyArray<MeetingId>,
+  query: string,
+  options: Partial<Omit<SegmentSearch, "meetingIds" | "query">> = {},
+) =>
+  Effect.flatMap(TranscriptStore, (store) =>
+    store.search({
+      meetingIds,
+      query: SearchQuery.make(query),
+      from: Option.none(),
+      to: Option.none(),
+      speaker: Option.none(),
+      limit: 20,
+      ...options,
+    }),
+  );
+
+const transcribed = (segments: ReadonlyArray<Segment>, recordingStartedAt?: string) =>
+  Effect.gen(function* () {
+    const store = yield* TranscriptStore;
+    const sent = yield* sentBotSession;
+
+    yield* store.replace(
+      transcript(sent, {
+        segments,
+        ...(recordingStartedAt === undefined
+          ? undefined
+          : { recordingStartedAt: DateTime.makeUnsafe(recordingStartedAt) }),
+      }),
+    );
+
+    return sent.meetingId;
   });
 
 const TranscriptStoreOnPostgres = Layer.mergeAll(
@@ -288,6 +322,187 @@ describe("TranscriptStore on Postgres", () => {
           segments: 0,
         });
         assert.isTrue(Option.isNone(yield* store.findLatestForMeeting(sent.meetingId)));
+      }),
+    );
+
+    it.effect("finds a Polish word whatever its letter case and diacritics", () =>
+      Effect.gen(function* () {
+        const meetingId = yield* transcribed([
+          segment("Ana", 0, 5_000, "Spotkanie z klientem przenosimy do Łodzi."),
+          segment("Ben", 6_000, 9_000, "Zażółć gęślą jaźń."),
+          segment("Ana", 10_000, 12_000, "Nic ciekawego."),
+        ]);
+
+        const speakersFor = (query: string) =>
+          Effect.map(searchIn([meetingId], query), (found) => found.map((match) => match.speaker));
+
+        assert.deepStrictEqual(yield* speakersFor("spotkanie"), ["Ana"]);
+        assert.deepStrictEqual(yield* speakersFor("SPOTKANIE"), ["Ana"]);
+        assert.deepStrictEqual(yield* speakersFor("lodzi"), ["Ana"]);
+        assert.deepStrictEqual(yield* speakersFor("zazolc"), ["Ben"]);
+        assert.deepStrictEqual(yield* speakersFor("ZAŻÓŁĆ"), ["Ben"]);
+        assert.deepStrictEqual(yield* speakersFor("zażółć jazn"), ["Ben"]);
+        assert.deepStrictEqual(yield* speakersFor("spotkania"), []);
+      }),
+    );
+
+    it.effect("returns when each Segment was said and a snippet with the words marked", () =>
+      Effect.gen(function* () {
+        const meetingId = yield* transcribed(
+          [segment("Ana", 90_500, 95_000, "Umowa z firmą Acme jest gotowa do podpisu.")],
+          "2026-11-20T09:00:00.000Z",
+        );
+
+        const [found] = yield* searchIn([meetingId], "acme umowa");
+
+        assert.strictEqual(found?.meetingId, meetingId);
+        assert.strictEqual(found?.startMs, 90_500);
+        assert.strictEqual(
+          found === undefined ? undefined : DateTime.formatIso(found.at),
+          "2026-11-20T09:01:30.500Z",
+        );
+        assert.strictEqual(found?.snippet, "**Umowa** z firmą **Acme** jest gotowa do podpisu");
+      }),
+    );
+
+    it.effect("cuts a long Segment down to the words around the match", () =>
+      Effect.gen(function* () {
+        const filler = Array.makeBy(60, (index) => `słowo${index}`).join(" ");
+
+        const meetingId = yield* transcribed([
+          segment("Ana", 0, 120_000, `${filler} klauzula poufności ${filler}`),
+        ]);
+
+        const [found] = yield* searchIn([meetingId], "klauzula");
+        const words = found?.snippet.split(" ") ?? [];
+
+        assert.include(found?.snippet, "**klauzula** poufności");
+        assert.isAtMost(words.length, 25);
+      }),
+    );
+
+    it.effect("searches only the Meetings it is given", () =>
+      Effect.gen(function* () {
+        const readable = yield* transcribed([segment("Ana", 0, 1_000, "Budżet na przyszły rok.")]);
+        const unreadable = yield* transcribed([segment("Ben", 0, 1_000, "Budżet działu.")]);
+
+        const found = yield* searchIn([readable], "budzet");
+
+        assert.deepStrictEqual(
+          found.map((match) => match.meetingId),
+          [readable],
+        );
+        assert.notStrictEqual(readable, unreadable);
+        assert.deepStrictEqual(yield* searchIn([], "budzet"), []);
+      }),
+    );
+
+    it.effect("searches only the newest Transcript of a Meeting", () =>
+      Effect.gen(function* () {
+        const store = yield* TranscriptStore;
+        const meetings = yield* MeetingStore;
+        const link = freshLink();
+        const first = yield* sendBot(link);
+
+        yield* meetings.commitChange(first.botSessionId, 0, {
+          state: "cancelled",
+          reason: "cancelled_by_owner",
+          detail: Option.none(),
+        });
+
+        const second = yield* sendBot(link, DateTime.add(sentAt, { minutes: 10 }));
+
+        yield* store.replace(
+          transcript(first, {
+            segments: [segment("Ana", 0, 1_000, "Pierwsza wersja harmonogramu.")],
+            createdAt: DateTime.makeUnsafe("2026-12-04T11:00:00.000Z"),
+          }),
+        );
+        yield* store.replace(
+          transcript(second, {
+            segments: [segment("Ana", 0, 1_000, "Druga wersja harmonogramu.")],
+            createdAt: DateTime.makeUnsafe("2026-12-04T13:00:00.000Z"),
+          }),
+        );
+
+        const found = yield* searchIn([first.meetingId], "harmonogramu");
+
+        assert.deepStrictEqual(
+          found.map((match) => match.snippet),
+          ["Druga wersja **harmonogramu**"],
+        );
+      }),
+    );
+
+    it.effect("returns the newest Segments first, up to the limit", () =>
+      Effect.gen(function* () {
+        const older = yield* transcribed(
+          [
+            segment("Ana", 0, 1_000, "Ryzyko numer jeden."),
+            segment("Ben", 60_000, 61_000, "Ryzyko numer dwa."),
+          ],
+          "2026-11-02T10:00:00.000Z",
+        );
+
+        const newer = yield* transcribed(
+          [segment("Ana", 0, 1_000, "Ryzyko numer trzy.")],
+          "2026-11-03T10:00:00.000Z",
+        );
+
+        const all = yield* searchIn([older, newer], "ryzyko");
+        const two = yield* searchIn([older, newer], "ryzyko", { limit: 2 });
+
+        assert.deepStrictEqual(
+          all.map((match) => match.snippet),
+          ["**Ryzyko** numer trzy", "**Ryzyko** numer dwa", "**Ryzyko** numer jeden"],
+        );
+        assert.deepStrictEqual(
+          two.map((match) => match.snippet),
+          ["**Ryzyko** numer trzy", "**Ryzyko** numer dwa"],
+        );
+      }),
+    );
+
+    it.effect("keeps to the time range, from inclusive and to exclusive", () =>
+      Effect.gen(function* () {
+        const meetingId = yield* transcribed(
+          [
+            segment("Ana", 0, 1_000, "Faktura pierwsza."),
+            segment("Ana", 60_000, 61_000, "Faktura druga."),
+            segment("Ana", 120_000, 121_000, "Faktura trzecia."),
+          ],
+          "2026-11-10T10:00:00.000Z",
+        );
+
+        const found = yield* searchIn([meetingId], "faktura", {
+          from: Option.some(DateTime.makeUnsafe("2026-11-10T10:01:00.000Z")),
+          to: Option.some(DateTime.makeUnsafe("2026-11-10T10:02:00.000Z")),
+        });
+
+        assert.deepStrictEqual(
+          found.map((match) => match.snippet),
+          ["**Faktura** druga"],
+        );
+      }),
+    );
+
+    it.effect("keeps to a Speaker named in any case, with or without diacritics", () =>
+      Effect.gen(function* () {
+        const meetingId = yield* transcribed([
+          segment("Łukasz Żak", 0, 1_000, "Wdrożenie w piątek."),
+          segment("Ana Nowak", 2_000, 3_000, "Wdrożenie przesuwamy."),
+        ]);
+
+        const speakersFor = (speaker: string) =>
+          Effect.map(
+            searchIn([meetingId], "wdrozenie", { speaker: Option.some(speaker) }),
+            (found) => found.map((match) => match.speaker),
+          );
+
+        assert.deepStrictEqual(yield* speakersFor("lukasz"), ["Łukasz Żak"]);
+        assert.deepStrictEqual(yield* speakersFor("ŻAK"), ["Łukasz Żak"]);
+        assert.deepStrictEqual(yield* speakersFor("ana nowak"), ["Ana Nowak"]);
+        assert.deepStrictEqual(yield* speakersFor("Cy"), []);
       }),
     );
   });

@@ -1,7 +1,11 @@
 import { TranscriptStore } from "@meeting-assistant/core/transcripts";
 import type { NewTranscript } from "@meeting-assistant/core/transcripts";
 import { BotSessionId, MeetingId } from "@meeting-assistant/domain/meetings/meeting";
-import { Segment, TranscriptId } from "@meeting-assistant/domain/transcripts/transcript";
+import {
+  SearchQuery,
+  Segment,
+  TranscriptId,
+} from "@meeting-assistant/domain/transcripts/transcript";
 import { Effect, Layer, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -30,6 +34,23 @@ const TranscriptRow = Schema.Struct({
   speakers: Speakers,
   segments: SegmentRows,
   createdAt: Schema.DateTimeUtcFromDate,
+});
+
+const SearchSegments = Schema.Struct({
+  meetingIds: Schema.fromJsonString(Schema.Array(MeetingId)),
+  query: SearchQuery,
+  from: Schema.OptionFromNullOr(Schema.DateTimeUtcFromDate),
+  to: Schema.OptionFromNullOr(Schema.DateTimeUtcFromDate),
+  speaker: Schema.OptionFromNullOr(Schema.String),
+  limit: Schema.Int,
+});
+
+const FoundSegmentRow = Schema.Struct({
+  meetingId: MeetingId,
+  speaker: Schema.String,
+  at: Schema.DateTimeUtcFromDate,
+  startMs: Schema.Int,
+  snippet: Schema.String,
 });
 
 export const TranscriptRepositoryLayer = Layer.effect(
@@ -89,6 +110,47 @@ export const TranscriptRepositoryLayer = Layer.effect(
       `,
     });
 
+    const searchSegments = SqlSchema.findAll({
+      Request: SearchSegments,
+      Result: FoundSegmentRow,
+      execute: ({ meetingIds, query, from, to, speaker, limit }) => sql`
+        with "latest" as (
+          select distinct on ("meetingId") "id", "meetingId", "recordingStartedAt"
+          from "transcripts"
+          where "meetingId" in (
+            select "value"::uuid from jsonb_array_elements_text(${meetingIds}::jsonb)
+          )
+          order by "meetingId", "createdAt" desc, "id" desc
+        ),
+        "matched" as (
+          select "latest"."meetingId", "s"."position", "s"."speaker", "s"."startMs", "s"."text",
+                 "latest"."recordingStartedAt" + "s"."startMs" * interval '1 millisecond' as "at"
+          from "latest"
+          join "transcript_segments" as "s" on "s"."transcriptId" = "latest"."id"
+          where "s"."searchVector" @@ websearch_to_tsquery('simple_unaccent', ${query})
+        ),
+        "page" as (
+          select * from "matched"
+          where ${sql.and([
+            from === null ? sql`true` : sql`"at" >= ${from}`,
+            to === null ? sql`true` : sql`"at" < ${to}`,
+            speaker === null
+              ? sql`true`
+              : sql`to_tsvector('simple_unaccent', "speaker") @@ plainto_tsquery('simple_unaccent', ${speaker})`,
+          ])}
+          order by "at" desc, "meetingId", "position"
+          limit ${limit}
+        )
+        select "meetingId", "speaker", "at", "startMs",
+               ts_headline(
+                 'simple_unaccent', "text", websearch_to_tsquery('simple_unaccent', ${query}),
+                 'StartSel=**, StopSel=**, MaxWords=25, MinWords=10, ShortWord=0, MaxFragments=2, FragmentDelimiter=" … "'
+               ) as "snippet"
+        from "page"
+        order by "at" desc, "meetingId", "position"
+      `,
+    });
+
     const replace = (transcript: NewTranscript) =>
       Effect.gen(function* () {
         const { id } = yield* upsertTranscript(transcript);
@@ -116,6 +178,8 @@ export const TranscriptRepositoryLayer = Layer.effect(
           Effect.orDie,
           Effect.withSpan("TranscriptRepository.deleteForMeeting"),
         ),
+      search: (search) =>
+        searchSegments(search).pipe(Effect.orDie, Effect.withSpan("TranscriptRepository.search")),
     });
   }),
 );

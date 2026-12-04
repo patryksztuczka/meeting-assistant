@@ -50,3 +50,14 @@ export const GetTranscriptResult = Schema.TaggedUnion({
 });
 
 export type GetTranscriptResult = typeof GetTranscriptResult.Type;
+
+const hasAWord = (refusal: string) =>
+  Schema.makeFilter<string>((text) => /[\p{L}\p{N}]/u.test(text) || refusal);
+
+export const SearchQuery = Schema.String.check(
+  hasAWord(
+    "Pass at least one word to search for, such as a name, a client or a topic. An empty search finds nothing.",
+  ),
+).pipe(Schema.brand("SearchQuery"));
+
+export type SearchQuery = typeof SearchQuery.Type;

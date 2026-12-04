@@ -26,7 +26,13 @@ export type {
 
 export { TranscriptStore } from "./transcript.store.ts";
 
-export type { NewTranscript, StoredTranscript, TranscriptStoreApi } from "./transcript.store.ts";
+export type {
+  FoundSegment,
+  NewTranscript,
+  SegmentSearch,
+  StoredTranscript,
+  TranscriptStoreApi,
+} from "./transcript.store.ts";
 
 export { TranscriptionService } from "./transcription.service.ts";
 
