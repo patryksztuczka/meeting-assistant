@@ -19,6 +19,7 @@ export interface StoredTranscript extends NewTranscript {
 export interface TranscriptStoreApi {
   readonly replace: (transcript: NewTranscript) => Effect.Effect<TranscriptId>;
   readonly findLatestForMeeting: (id: MeetingId) => Effect.Effect<Option.Option<StoredTranscript>>;
+  readonly deleteForMeeting: (id: MeetingId) => Effect.Effect<void>;
 }
 
 export class TranscriptStore extends Context.Service<TranscriptStore, TranscriptStoreApi>()(

@@ -255,6 +255,15 @@ const ICalUIdRow = Schema.Struct({ iCalUId: ICalUId });
 
 const IdRow = <S extends Schema.Top>(id: S) => Schema.Struct({ id });
 
+const DeletionTargetRow = Schema.Struct({
+  meetingId: MeetingId,
+  ownerId: UserId,
+  endsAt: OptionalTime,
+  botSessions: Schema.Array(Schema.Struct({ id: BotSessionId, state: BotSessionState })),
+});
+
+const EndedBefore = Schema.Struct({ cutoff: Schema.DateTimeUtcFromDate, limit: Schema.Int });
+
 const toHistoryEntry = (row: typeof HistoryEntryRow.Type): HistoryEntryRecord => ({
   version: row.version,
   at: row.at,
@@ -640,6 +649,78 @@ export const MeetingRepositoryLayer = Layer.effect(
       `,
     });
 
+    const selectDeletionTargets = (condition: Statement.Fragment, limit: number) => sql`
+      select "meetings"."id" as "meetingId", "meetings"."ownerId", "meetings"."endsAt",
+             coalesce(
+               (
+                 select json_agg(
+                   json_build_object('id', "bot_sessions"."id", 'state', "bot_sessions"."state")
+                   order by "bot_sessions"."createdAt", "bot_sessions"."id"
+                 )
+                 from "bot_sessions"
+                 where "bot_sessions"."meetingId" = "meetings"."id"
+               ),
+               '[]'::json
+             ) as "botSessions"
+      from "meetings"
+      where ${condition}
+      order by "meetings"."createdAt", "meetings"."id"
+      limit ${limit}
+    `;
+
+    const attended = sql`exists (
+      select 1 from "bot_sessions"
+      where "bot_sessions"."meetingId" = "meetings"."id"
+        and "bot_sessions"."state" in ('scheduled', 'starting', 'in_lobby', 'recording', 'processing')
+    )`;
+
+    const findDeletionTarget = SqlSchema.findOneOption({
+      Request: MeetingId,
+      Result: DeletionTargetRow,
+      execute: (id) => selectDeletionTargets(sql`"meetings"."id" = ${id}`, 1),
+    });
+
+    const findEndedBefore = SqlSchema.findAll({
+      Request: EndedBefore,
+      Result: DeletionTargetRow,
+      execute: ({ cutoff, limit }) =>
+        selectDeletionTargets(
+          sql`not ${attended} and coalesce(
+            "meetings"."endsAt",
+            (select max("bot_sessions"."endedAt") from "bot_sessions" where "bot_sessions"."meetingId" = "meetings"."id"),
+            "meetings"."createdAt"
+          ) < ${cutoff}`,
+          limit,
+        ),
+    });
+
+    const deleteUnattendedMeeting = SqlSchema.findAll({
+      Request: MeetingId,
+      Result: IdRow(MeetingId),
+      execute: (id) => sql`
+        delete from "meetings" where "meetings"."id" = ${id} and not ${attended}
+        returning "id"
+      `,
+    });
+
+    const findMeetingId = SqlSchema.findAll({
+      Request: MeetingId,
+      Result: IdRow(MeetingId),
+      execute: (id) => sql`select "id" from "meetings" where "id" = ${id}`,
+    });
+
+    const removeMeeting = Effect.fnUntraced(function* (id: MeetingId) {
+      const removed = yield* deleteUnattendedMeeting(id);
+
+      if (Arr.isReadonlyArrayNonEmpty(removed)) {
+        return "removed" as const;
+      }
+
+      const kept = yield* findMeetingId(id);
+
+      return Arr.isReadonlyArrayNonEmpty(kept) ? ("attended" as const) : ("removed" as const);
+    });
+
     const withDetails = Effect.fnUntraced(function* (meetings: ReadonlyArray<MeetingRow>) {
       const meetingIds = meetings.map((meeting) => meeting.id);
       const sessions = yield* findBotSessionsOfMeetings(meetingIds);
@@ -982,6 +1063,18 @@ export const MeetingRepositoryLayer = Layer.effect(
           Effect.orDie,
           Effect.withSpan("MeetingRepository.skip"),
         ),
+      findDeletionTarget: (id) =>
+        findDeletionTarget(id).pipe(
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.findDeletionTarget"),
+        ),
+      findEndedBefore: (cutoff, limit) =>
+        findEndedBefore({ cutoff, limit }).pipe(
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.findEndedBefore"),
+        ),
+      removeMeeting: (id) =>
+        removeMeeting(id).pipe(Effect.orDie, Effect.withSpan("MeetingRepository.removeMeeting")),
       skipsOf: (iCalUIds) =>
         skipsOf(iCalUIds).pipe(Effect.orDie, Effect.withSpan("MeetingRepository.skipsOf")),
     });

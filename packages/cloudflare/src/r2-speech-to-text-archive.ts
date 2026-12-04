@@ -20,6 +20,11 @@ const layer = (bucket: ReadWriteBucketClient) =>
         Effect.mapError((cause) => new SpeechToTextArchiveError({ botSessionId: id, cause })),
         Effect.provide(RuntimeContext.phantom),
       ),
+    remove: (id) =>
+      bucket.delete(speechToTextKey(id)).pipe(
+        Effect.mapError((cause) => new SpeechToTextArchiveError({ botSessionId: id, cause })),
+        Effect.provide(RuntimeContext.phantom),
+      ),
   });
 
 export const R2SpeechToTextArchive = { layer };

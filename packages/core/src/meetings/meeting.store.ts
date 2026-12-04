@@ -184,6 +184,20 @@ export interface PlanApplied {
 
 export type ApplyPlanResult = "stale" | PlanApplied;
 
+export interface DeletionBotSession {
+  readonly id: BotSessionId;
+  readonly state: BotSessionState;
+}
+
+export interface DeletionTarget {
+  readonly meetingId: MeetingId;
+  readonly ownerId: UserId;
+  readonly endsAt: Option.Option<DateTime.Utc>;
+  readonly botSessions: ReadonlyArray<DeletionBotSession>;
+}
+
+export type MeetingRemoval = "removed" | "attended";
+
 export interface MeetingStoreApi {
   readonly sendAdHoc: (request: AdHocSend) => Effect.Effect<SentBot>;
   readonly findMeeting: (
@@ -211,6 +225,12 @@ export interface MeetingStoreApi {
     window: TimeWindow,
   ) => Effect.Effect<ReadonlyArray<ICalUId>>;
   readonly skip: (meetingId: MeetingId, userId: UserId, at: DateTime.Utc) => Effect.Effect<void>;
+  readonly findDeletionTarget: (id: MeetingId) => Effect.Effect<Option.Option<DeletionTarget>>;
+  readonly findEndedBefore: (
+    cutoff: DateTime.Utc,
+    limit: number,
+  ) => Effect.Effect<ReadonlyArray<DeletionTarget>>;
+  readonly removeMeeting: (id: MeetingId) => Effect.Effect<MeetingRemoval>;
   readonly skipsOf: (
     iCalUIds: ReadonlyArray<ICalUId>,
   ) => Effect.Effect<ReadonlyMap<ICalUId, ReadonlySet<UserId>>>;

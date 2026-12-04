@@ -98,6 +98,11 @@ export const TranscriptRepositoryLayer = Layer.effect(
         return id;
       }).pipe(sql.withTransaction);
 
+    const deleteForMeeting = SqlSchema.void({
+      Request: MeetingId,
+      execute: (meetingId) => sql`delete from "transcripts" where "meetingId" = ${meetingId}`,
+    });
+
     return TranscriptStore.of({
       replace: (transcript) =>
         replace(transcript).pipe(Effect.orDie, Effect.withSpan("TranscriptRepository.replace")),
@@ -105,6 +110,11 @@ export const TranscriptRepositoryLayer = Layer.effect(
         findLatest(meetingId).pipe(
           Effect.orDie,
           Effect.withSpan("TranscriptRepository.findLatestForMeeting"),
+        ),
+      deleteForMeeting: (meetingId) =>
+        deleteForMeeting(meetingId).pipe(
+          Effect.orDie,
+          Effect.withSpan("TranscriptRepository.deleteForMeeting"),
         ),
     });
   }),

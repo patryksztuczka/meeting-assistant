@@ -11,11 +11,7 @@ import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
 import { CalendarService } from "@meeting-assistant/core/calendar";
 import { MeetingsService, PreJoinCheck } from "@meeting-assistant/core/meetings";
 import { OrganizationService } from "@meeting-assistant/core/organization";
-import {
-  SpeechToText,
-  SpeechToTextArchive,
-  TranscriptionService,
-} from "@meeting-assistant/core/transcripts";
+import { SpeechToText, TranscriptionService } from "@meeting-assistant/core/transcripts";
 import {
   BotPolicyRepositoryLayer,
   CalendarRepositoryLayer,
@@ -32,6 +28,7 @@ import type { HttpServerRequest } from "effect/http";
 import { SqlClient } from "effect/sql";
 
 import { AppLayer } from "../app.layer.ts";
+import { ArchivedSpeechToText } from "./archived-speech-to-text.ts";
 import { FakeBotSessions, FakeBotSessionsLayer } from "./fake-bot-sessions.ts";
 import { PgTestLayer, TestDatabase, seedMembers, seedUsers } from "./pg-test.ts";
 import { RecordedSyncJobs } from "./recorded-sync-jobs.ts";
@@ -171,13 +168,9 @@ const MeetingsTestLayer = MeetingsService.layer.pipe(
   ]),
 );
 
-export const TranscriptionLayer = TranscriptionService.layer.pipe(
+const TranscriptsTestLayer = TranscriptionService.layer.pipe(
   Layer.provideMerge(MeetingsTestLayer),
-  Layer.provide([
-    SpeechToTextLayer,
-    Layer.succeed(SpeechToTextArchive, { put: () => Effect.void }),
-    TranscriptRepositoryLayer,
-  ]),
+  Layer.provide([SpeechToTextLayer, TranscriptRepositoryLayer]),
 );
 
 const OrganizationTestLayer = OrganizationService.layer(organizationSettings).pipe(
@@ -196,11 +189,12 @@ const layerPreJoinCheckOfMeetings = Layer.effectDiscard(
 const ExternalSystemsTestLayer = Layer.mergeAll(
   FakeMicrosoft365.layer({ redirectUri: `${ORIGIN}/api/organization/admin-consent` }),
   RecordedSyncJobs.layer,
+  ArchivedSpeechToText.layer,
   NodeServices.layer,
 );
 
 export const ApiTestLayer = layerPreJoinCheckOfMeetings.pipe(
-  Layer.provideMerge(TranscriptionLayer),
+  Layer.provideMerge(TranscriptsTestLayer),
   Layer.provideMerge(FakeBotSessionsLayer),
   Layer.provideMerge(OrganizationTestLayer),
   Layer.provideMerge(MeetingRepositoryLayer),

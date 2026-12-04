@@ -9,6 +9,7 @@ export interface SpeechToTextArchiveApi {
     id: BotSessionId,
     raw: Schema.Json,
   ) => Effect.Effect<void, SpeechToTextArchiveError>;
+  readonly remove: (id: BotSessionId) => Effect.Effect<void, SpeechToTextArchiveError>;
 }
 
 export class SpeechToTextArchive extends Context.Service<
