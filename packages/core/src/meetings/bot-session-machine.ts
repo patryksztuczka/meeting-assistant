@@ -1,5 +1,6 @@
 import { UserId } from "@meeting-assistant/domain/identity/user";
 import {
+  Attempt,
   BOT_PROTOCOL_VERSION,
   BOT_REPORT_ORIGIN,
   BotLaunch,
@@ -28,6 +29,11 @@ export const BotSessionMessage = Schema.TaggedUnion({
   Cancel: { by: UserId },
   TranscriptionFinished: { outcome: TranscriptionOutcome },
   BotReported: { envelope: BotReportEnvelope },
+  UnknownReport: {
+    attempt: Attempt,
+    seq: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    tag: Schema.String,
+  },
 });
 
 export type BotSessionMessage = typeof BotSessionMessage.Type;
@@ -73,12 +79,17 @@ export const BotCommand = Schema.TaggedUnion({
 
 export type BotCommand = typeof BotCommand.Type;
 
+export type Receipt = "accepted" | "stale_attempt" | "unknown_report" | "unknown_session";
+
 export interface Step {
   readonly change: Option.Option<SessionChange>;
   readonly memory: DriverMemory;
   readonly commands: ReadonlyArray<BotCommand>;
   readonly wakeAt: Option.Option<DateTime.Utc>;
+  readonly receipt: Receipt;
 }
+
+type Settled = Omit<Step, "receipt">;
 
 const ENDED_STATES: ReadonlyArray<BotSessionState> = [
   "done",
@@ -333,28 +344,49 @@ const onReport = ({ session, memory, observed }: StepInput, report: BotReport): 
   });
 };
 
-const onBotReported = (input: StepInput, envelope: BotReportEnvelope): Decision => {
-  const { memory, observed } = input;
-  const stale = envelope.attempt < memory.attempt;
-  const seen = envelope.attempt === memory.attempt && envelope.seq <= memory.lastReportSeq;
+interface Heard {
+  readonly attempt: number;
+  readonly seq: number;
+}
 
-  if (stale || seen) {
-    return keep(memory);
+const isStale = (heard: Heard, memory: DriverMemory): boolean => heard.attempt < memory.attempt;
+
+const heardFrom = (
+  heard: Heard,
+  memory: DriverMemory,
+  now: DateTime.Utc,
+): Option.Option<DriverMemory> => {
+  const seen = heard.attempt === memory.attempt && heard.seq <= memory.lastReportSeq;
+
+  if (isStale(heard, memory) || seen) {
+    return Option.none();
   }
 
-  return onReport(
-    {
-      ...input,
-      memory: {
-        ...memory,
-        attempt: envelope.attempt,
-        lastReportAt: Option.some(observed.now),
-        lastReportSeq: envelope.seq,
-      },
-    },
-    envelope.report,
-  );
+  return Option.some({
+    ...memory,
+    attempt: heard.attempt,
+    lastReportAt: Option.some(now),
+    lastReportSeq: heard.seq,
+  });
 };
+
+const onBotReported = (input: StepInput, envelope: BotReportEnvelope): Decision =>
+  Option.match(heardFrom(envelope, input.memory, input.observed.now), {
+    onNone: () => keep(input.memory),
+    onSome: (memory) => onReport({ ...input, memory }, envelope.report),
+  });
+
+const onUnknownReport = ({ memory, observed }: StepInput, heard: Heard): Decision =>
+  keep(Option.getOrElse(heardFrom(heard, memory, observed.now), () => memory));
+
+const receiptOf = ({ message, memory }: StepInput): Receipt =>
+  BotSessionMessage.match(message, {
+    Wake: () => "accepted",
+    Cancel: () => "accepted",
+    TranscriptionFinished: () => "accepted",
+    BotReported: ({ envelope }) => (isStale(envelope, memory) ? "stale_attempt" : "accepted"),
+    UnknownReport: (heard) => (isStale(heard, memory) ? "stale_attempt" : "unknown_report"),
+  });
 
 const transition = (input: StepInput): Decision =>
   BotSessionMessage.match(input.message, {
@@ -362,6 +394,7 @@ const transition = (input: StepInput): Decision =>
     Cancel: () => cancel(input),
     TranscriptionFinished: ({ outcome }) => finishTranscription(input, outcome),
     BotReported: ({ envelope }) => onBotReported(input, envelope),
+    UnknownReport: (heard) => onUnknownReport(input, heard),
   });
 
 const isLost = (memory: DriverMemory, { botRunning, now }: Observed): boolean => {
@@ -499,14 +532,14 @@ const settled = (
   decision: Decision,
   wakeAt: Option.Option<DateTime.Utc>,
   extra: Partial<Pick<Decision, "memory" | "commands">> = {},
-): Step => ({
+): Settled => ({
   change: decision.change,
   memory: extra.memory ?? decision.memory,
   commands: [...decision.commands, ...(extra.commands ?? [])],
   wakeAt,
 });
 
-const settleProcessing = (decision: Decision, { botRunning, now }: Observed): Step => {
+const settleProcessing = (decision: Decision, { botRunning, now }: Observed): Settled => {
   const { memory } = decision;
   const soon = Option.some(after(now, botSessionTiming.wakeEvery));
 
@@ -539,7 +572,7 @@ const settleProcessing = (decision: Decision, { botRunning, now }: Observed): St
   });
 };
 
-const settleEnded = (decision: Decision, { botRunning, now }: Observed): Step => {
+const settleEnded = (decision: Decision, { botRunning, now }: Observed): Settled => {
   const soon = Option.some(after(now, botSessionTiming.wakeEvery));
 
   if (!botRunning) {
@@ -558,7 +591,7 @@ const settleEnded = (decision: Decision, { botRunning, now }: Observed): Step =>
   return graceOver ? settled(decision, soon, { commands: [killBot] }) : settled(decision, soon);
 };
 
-const settle = (decision: Decision, { session, observed }: StepInput): Step => {
+const settle = (decision: Decision, { session, observed }: StepInput): Settled => {
   const state = Option.match(decision.change, {
     onNone: () => session.state,
     onSome: (change) => change.state,
@@ -582,5 +615,5 @@ export const step = (input: StepInput): Step => {
   const moved = transition(input);
   const decision = Option.isSome(moved.change) ? moved : onTime(input, moved.memory);
 
-  return settle(decision, input);
+  return { ...settle(decision, input), receipt: receiptOf(input) };
 };

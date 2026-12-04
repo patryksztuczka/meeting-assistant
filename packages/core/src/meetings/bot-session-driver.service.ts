@@ -3,7 +3,7 @@ import { Context, DateTime, Effect, Layer, Option, Ref, Semaphore } from "effect
 import { BotRunner } from "./bot-runner.ts";
 import { BotSessionHost } from "./bot-session-host.ts";
 import { BotCommand, isEnded, memoryFor, step } from "./bot-session-machine.ts";
-import type { BotSessionMessage } from "./bot-session-machine.ts";
+import type { BotSessionMessage, Receipt } from "./bot-session-machine.ts";
 import type { DriverMemory, Step, StepInput } from "./bot-session-machine.ts";
 import { botSessionTiming } from "./bot-session-timing.ts";
 import { MeetingStore } from "./meeting.store.ts";
@@ -14,7 +14,9 @@ import type { RecordingPart } from "./recording-archive.ts";
 import { RecordingStoppedPublisher } from "./recording-stopped.ts";
 
 export interface BotSessionDriverApi {
-  readonly receive: (message: BotSessionMessage) => Effect.Effect<void, BotSessionUnavailableError>;
+  readonly receive: (
+    message: BotSessionMessage,
+  ) => Effect.Effect<Receipt, BotSessionUnavailableError>;
   readonly acceptRecordingPart: (
     part: RecordingPart,
   ) => Effect.Effect<void, RecordingPartRejectedError | BotSessionUnavailableError>;
@@ -153,8 +155,9 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
 
         if (Option.isNone(session)) {
           yield* host.forget;
+          yield* Effect.logWarning("Bot Session to drive not found", { botSessionId });
 
-          return yield* Effect.logWarning("Bot Session to drive not found", { botSessionId });
+          return "unknown_session" as const;
         }
 
         const kept = yield* host.loadMemory;
@@ -173,12 +176,16 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
         });
 
         if (isEnded(stateAfter) && Option.isNone(decided.wakeAt)) {
-          return yield* host.forget;
+          yield* host.forget;
+
+          return decided.receipt;
         }
 
         yield* host.saveMemory(decided.memory);
         yield* host.wakeAt(decided.wakeAt);
         yield* Effect.forEach(decided.commands, run(decided.memory, now), { discard: true });
+
+        return decided.receipt;
       }, oneAtATime.withPermits(1));
 
       const touch = (attempt: number) =>

@@ -17,7 +17,7 @@ export {
   TranscriptionOutcome,
 } from "./bot-session-machine.ts";
 
-export type { MailboxMessage, Observed, Step, StepInput } from "./bot-session-machine.ts";
+export type { MailboxMessage, Observed, Receipt, Step, StepInput } from "./bot-session-machine.ts";
 
 export { BotSessionMailbox } from "./bot-session-mailbox.ts";
 

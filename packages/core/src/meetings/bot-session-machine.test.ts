@@ -641,6 +641,7 @@ describe("step: reports", () => {
 
     assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
     assert.deepStrictEqual(result.memory, before);
+    assert.strictEqual(result.receipt, "stale_attempt");
   });
 
   it("ignores a report it has already seen, so the Bot can retry any report", () => {
@@ -654,6 +655,45 @@ describe("step: reports", () => {
     });
 
     assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.deepStrictEqual(result.memory, before);
+    assert.strictEqual(result.receipt, "accepted");
+  });
+
+  it("accepts a report it acts on", () => {
+    const result = run({
+      now: "10:03",
+      session: session({ state: "starting" }),
+      message: reported(1, 1, BotReport.cases.InLobby.make({})),
+    });
+
+    assert.strictEqual(result.receipt, "accepted");
+  });
+
+  it("takes a report of a kind it does not know as a sign of life and nothing more", () => {
+    const result = run({
+      now: "10:03",
+      session: session({ state: "starting" }),
+      memory: memory({ lastReportSeq: 4, lastReportAt: Option.some(at("10:02:00")) }),
+      message: BotSessionMessage.cases.UnknownReport.make({ attempt: 1, seq: 5, tag: "Muted" }),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.strictEqual(result.receipt, "unknown_report");
+    assert.strictEqual(result.memory.lastReportSeq, 5);
+    assert.strictEqual(iso(Option.getOrThrow(result.memory.lastReportAt)), iso(at("10:03")));
+  });
+
+  it("answers stale to a report of an unknown kind from an earlier attempt", () => {
+    const before = memory({ attempt: 2, lastReportAt: Option.some(at("10:02:55")) });
+
+    const result = run({
+      now: "10:03",
+      session: session({ state: "starting" }),
+      memory: before,
+      message: BotSessionMessage.cases.UnknownReport.make({ attempt: 1, seq: 5, tag: "Muted" }),
+    });
+
+    assert.strictEqual(result.receipt, "stale_attempt");
     assert.deepStrictEqual(result.memory, before);
   });
 

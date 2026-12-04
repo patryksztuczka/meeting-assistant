@@ -198,6 +198,40 @@ const atTime = (time: string) => TestClock.setTime(DateTime.toEpochMillis(at(tim
 const memoryOf = (world: World) => Effect.map(Ref.get(world.memory), Option.getOrThrow);
 
 describe("BotSessionDriver.receive", () => {
+  it.effect("tells the Bot whether its report was taken, stale or of an unknown kind", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:00");
+      const { driver } = yield* makeWorld({});
+
+      yield* driver.receive(wake);
+
+      const receipts = [
+        yield* driver.receive(heartbeat(1, 0)),
+        yield* driver.receive(heartbeat(1, 0)),
+        yield* driver.receive(
+          BotSessionMessage.cases.UnknownReport.make({ attempt: 1, seq: 1, tag: "Muted" }),
+        ),
+      ];
+
+      assert.deepStrictEqual(receipts, ["accepted", "accepted", "unknown_report"]);
+    }),
+  );
+
+  it.effect("answers stale to a report from an attempt it replaced", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:00");
+      const { world, driver } = yield* makeWorld({});
+
+      yield* driver.receive(wake);
+      yield* Ref.set(world.running, false);
+      yield* atTime("10:00:15");
+      yield* driver.receive(wake);
+
+      assert.strictEqual(yield* driver.receive(heartbeat(1, 3)), "stale_attempt");
+      assert.strictEqual(yield* driver.receive(heartbeat(2, 0)), "accepted");
+    }),
+  );
+
   it.effect("starts the first Bot only after the start is committed", () =>
     Effect.gen(function* () {
       yield* atTime("10:00");
@@ -501,8 +535,9 @@ describe("BotSessionDriver.receive", () => {
         store: () => ({ loadBotSession: () => Effect.succeedNone }),
       });
 
-      yield* driver.receive(wake);
+      const receipt = yield* driver.receive(wake);
 
+      assert.strictEqual(receipt, "unknown_session");
       assert.deepStrictEqual(yield* Ref.get(world.log), []);
       assert.isTrue(Option.isNone(yield* Ref.get(world.alarm)));
     }),
