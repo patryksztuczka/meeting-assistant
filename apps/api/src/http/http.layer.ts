@@ -9,6 +9,8 @@ import { MembersCapabilities } from "../capabilities/members.capabilities.ts";
 import { OrganizationCapabilities } from "../capabilities/organization.capabilities.ts";
 import { TodosCapabilities } from "../capabilities/todos.capabilities.ts";
 import { TranscriptsCapabilities } from "../capabilities/transcripts.capabilities.ts";
+import { AdminConsentHttpLayer } from "./admin-consent.http.ts";
+import { GraphNotificationsHttpLayer } from "./graph-notifications.http.ts";
 import { HealthHttpLayer } from "./health.http.ts";
 import { TranscriptDownloadHttpLayer } from "./transcript-download.http.ts";
 
@@ -25,5 +27,7 @@ export const HttpLayer = Layer.mergeAll(
     Layer.provide(HttpAuthenticationLayer),
   ),
   TranscriptDownloadHttpLayer,
+  GraphNotificationsHttpLayer,
+  AdminConsentHttpLayer,
   HttpApiScalar.layer(Api, { path: "/api/docs" }),
 );
