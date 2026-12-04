@@ -3,7 +3,6 @@ import { Auth } from "@meeting-assistant/auth";
 import { CalendarSyncService } from "@meeting-assistant/core/calendar";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { ConnectionService, OrganizationService } from "@meeting-assistant/core/organization";
-import { TodosService } from "@meeting-assistant/core/todos";
 import { DeletionService, TranscriptsService } from "@meeting-assistant/core/transcripts";
 import { Cause, Effect, Layer, Logger, Option } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
@@ -28,8 +27,7 @@ const serve = (sessionOf: typeof Auth.Service.sessionOf, logged: Array<LoggedErr
 
     const { handler, dispose } = HttpRouter.toWebHandler(
       HttpLayer.pipe(
-        Layer.provide(Layer.mock(TodosService)({ list: () => Effect.succeed([]) })),
-        Layer.provide(Layer.mock(MeetingsService)({})),
+        Layer.provide(Layer.mock(MeetingsService)({ listMeetings: () => Effect.succeed([]) })),
         Layer.provide(Layer.mock(TranscriptsService)({})),
         Layer.provide(Layer.mock(DeletionService)({})),
         Layer.provide(Layer.mock(OrganizationService)({})),
@@ -59,7 +57,7 @@ describe("HttpLayer authentication", () => {
 
       const response = yield* send(
         handler,
-        new Request("http://localhost/api/todos", { headers: { cookie: "session=1" } }),
+        new Request("http://localhost/api/meetings", { headers: { cookie: "session=1" } }),
       );
 
       assert.strictEqual(response.status, 503);
@@ -73,7 +71,7 @@ describe("HttpLayer authentication", () => {
       const logged: Array<LoggedError> = [];
       const handler = yield* serve(() => Effect.succeed(null), logged);
 
-      const response = yield* send(handler, new Request("http://localhost/api/todos"));
+      const response = yield* send(handler, new Request("http://localhost/api/meetings"));
 
       assert.strictEqual(response.status, 401);
       assert.deepStrictEqual(logged, []);

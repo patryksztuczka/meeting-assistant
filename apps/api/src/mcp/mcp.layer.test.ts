@@ -4,11 +4,10 @@ import { AccessTokenUserNotFoundError, Auth } from "@meeting-assistant/auth";
 import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
 import { ConnectionService, OrganizationService } from "@meeting-assistant/core/organization";
-import { TodosService } from "@meeting-assistant/core/todos";
 import { DeletionService, TranscriptsService } from "@meeting-assistant/core/transcripts";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
-import { Todo, TodoId, TodoTitle } from "@meeting-assistant/domain/todos/todo";
-import { TodoNotFoundError } from "@meeting-assistant/domain/todos/todo.errors";
+import { MeetingId, MeetingSummary } from "@meeting-assistant/domain/meetings/meeting";
+import { MeetingNotFoundError } from "@meeting-assistant/domain/meetings/meeting.errors";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter } from "effect/http";
 
@@ -24,19 +23,22 @@ const alice = new User({
   email: "alice@example.com",
 });
 
-const missingId = TodoId.make("3f0c5c1e-8a4b-4c3e-9a51-6f1f2d1b7c10");
+const missingId = MeetingId.make("3f0c5c1e-8a4b-4c3e-9a51-6f1f2d1b7c10");
 
-const ownedBy = (ownerId: UserId) =>
-  new Todo({
-    id: TodoId.make("7a1d1f0e-2b8c-4f5e-9d3a-0c6b5e4f3a21"),
-    title: TodoTitle.make(`owned by ${ownerId}`),
-    completed: false,
-    createdAt: DateTime.makeUnsafe(0),
+const readableBy = (userId: UserId) =>
+  new MeetingSummary({
+    id: MeetingId.make("7a1d1f0e-2b8c-4f5e-9d3a-0c6b5e4f3a21"),
+    source: "ad_hoc",
+    title: `readable by ${userId}`,
+    platform: "teams",
+    startsAt: DateTime.makeUnsafe(0),
+    state: null,
+    summary: "No Notetaker was sent.",
   });
 
-const TodosServiceFake = Layer.mock(TodosService)({
-  list: (ownerId) => Effect.succeed([ownedBy(ownerId)]),
-  update: (_ownerId, id) => Effect.fail(new TodoNotFoundError({ id })),
+const MeetingsServiceFake = Layer.mock(MeetingsService)({
+  listMeetings: (userId) => Effect.succeed([readableBy(userId)]),
+  getMeeting: (_userId, meetingId) => Effect.fail(new MeetingNotFoundError({ meetingId })),
 });
 
 const AuthWithAccessTokens = Layer.mock(Auth)({
@@ -55,8 +57,7 @@ const serve = (auth: Layer.Layer<Auth>) =>
   Effect.gen(function* () {
     const { handler, dispose } = HttpRouter.toWebHandler(
       McpLayer.pipe(
-        Layer.provide(TodosServiceFake),
-        Layer.provide(Layer.mock(MeetingsService)({})),
+        Layer.provide(MeetingsServiceFake),
         Layer.provide(Layer.mock(TranscriptsService)({})),
         Layer.provide(Layer.mock(DeletionService)({})),
         Layer.provide(Layer.mock(OrganizationService)({})),
@@ -142,7 +143,7 @@ const ToolError = Schema.Struct({
   }),
 });
 
-const TodoList = Schema.Struct({ todos: Schema.Array(Todo) });
+const MeetingList = Schema.Struct({ meetings: Schema.Array(MeetingSummary) });
 
 const ProgramResult = Schema.Struct({
   result: Schema.Array(Schema.String),
@@ -251,19 +252,19 @@ describe("McpLayer with access tokens", () => {
       const handler = yield* serve(AuthWithAccessTokens);
 
       const { result } = yield* read(
-        ToolResult(TodoList),
-        yield* send(handler, callTool("listTodos", {})),
+        ToolResult(MeetingList),
+        yield* send(handler, callTool("listMeetings", {})),
       );
 
       assert.isFalse(result.isError ?? false);
       assert.deepStrictEqual(
-        result.structuredContent.todos.map((todo) => todo.title),
-        ["owned by user-alice"],
+        result.structuredContent.meetings.map((meeting) => meeting.title),
+        ["readable by user-alice"],
       );
     }),
   );
 
-  it.effect("runs a program over the todos as the Current User the access token names", () =>
+  it.effect("runs a program over the Meetings as the Current User the access token names", () =>
     Effect.gen(function* () {
       const handler = yield* serve(AuthWithAccessTokens);
 
@@ -272,31 +273,31 @@ describe("McpLayer with access tokens", () => {
         yield* send(
           handler,
           callTool("execute", {
-            code: "const { todos } = await tools.listTodos({}); return todos.map((todo) => todo.title);",
+            code: "const { meetings } = await tools.listMeetings({}); return meetings.map((meeting) => meeting.title);",
           }),
         ),
       );
 
       assert.isFalse(result.isError ?? false);
-      assert.deepStrictEqual(result.structuredContent.result, ["owned by user-alice"]);
-      assert.deepStrictEqual(result.structuredContent.toolCalls, ["listTodos"]);
+      assert.deepStrictEqual(result.structuredContent.result, ["readable by user-alice"]);
+      assert.deepStrictEqual(result.structuredContent.toolCalls, ["listMeetings"]);
     }),
   );
 
-  it.effect("returns TodoNotFoundError as a tool error result", () =>
+  it.effect("returns MeetingNotFoundError as a tool error result", () =>
     Effect.gen(function* () {
       const handler = yield* serve(AuthWithAccessTokens);
 
       const { result } = yield* read(
         ToolError,
-        yield* send(handler, callTool("updateTodo", { id: missingId, completed: true })),
+        yield* send(handler, callTool("getMeeting", { id: missingId })),
       );
 
-      const error = yield* Schema.decodeEffect(Schema.fromJsonString(TodoNotFoundError))(
+      const error = yield* Schema.decodeEffect(Schema.fromJsonString(MeetingNotFoundError))(
         result.content.map((part) => part.text).join(""),
       );
 
-      assert.strictEqual(error.id, missingId);
+      assert.strictEqual(error.meetingId, missingId);
     }),
   );
 });

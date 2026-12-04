@@ -43,15 +43,15 @@ describe("SignInPage", () => {
     const followRedirect = vi.fn<AuthGateway["followRedirect"]>();
 
     renderAuthPage(<SignInPage devSignIn={false} />, {
-      path: "/sign-in?redirectTo=%2Ftodos",
+      path: "/sign-in?redirectTo=%2Fmeetings",
       gateway: fakeAuthGateway({ signInMicrosoft, followRedirect }),
     });
 
     await signInWithMicrosoft();
 
     expect(signInMicrosoft).toHaveBeenCalledWith(
-      `${globalThis.location.origin}/todos`,
-      `${globalThis.location.origin}/sign-in?redirectTo=%2Ftodos`,
+      `${globalThis.location.origin}/meetings`,
+      `${globalThis.location.origin}/sign-in?redirectTo=%2Fmeetings`,
     );
     expect(followRedirect).toHaveBeenCalledWith(MICROSOFT_PAGE);
   });
@@ -133,14 +133,16 @@ describe("SignInPage", () => {
     );
 
     const router = renderAuthPage(<SignInPage devSignIn />, {
-      path: "/sign-in?redirectTo=%2Ftodos%3Fx%3D1",
+      path: "/sign-in?redirectTo=%2Fmeetings%3Fx%3D1",
       gateway: fakeAuthGateway({ signInDev }),
     });
 
     await signInAsDemo();
 
     expect(await screen.findByText("elsewhere")).toBeInTheDocument();
-    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe("/todos?x=1");
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(
+      "/meetings?x=1",
+    );
     expect(signInDev).toHaveBeenCalledWith({ email: "demo@example.com", name: "Demo Member" });
   });
 
@@ -168,7 +170,7 @@ describe("SignInPage", () => {
     const router = renderAuthPage(<SignInPage devSignIn />, {
       path: "/sign-in",
       gateway: fakeAuthGateway({
-        signInDev: () => Promise.resolve({ ok: true, url: "http://localhost/todos" }),
+        signInDev: () => Promise.resolve({ ok: true, url: "http://localhost/meetings" }),
         followRedirect,
       }),
     });

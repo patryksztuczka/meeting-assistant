@@ -4,7 +4,7 @@ import { safeRedirectTo, signInPath } from "./redirect-to.ts";
 
 describe("safeRedirectTo", () => {
   it("keeps a same-origin path with its query and hash", () => {
-    expect(safeRedirectTo("/todos?filter=open#top")).toBe("/todos?filter=open#top");
+    expect(safeRedirectTo("/meetings?filter=open#top")).toBe("/meetings?filter=open#top");
   });
 
   it("falls back to the home page when there is no target", () => {
@@ -19,7 +19,7 @@ describe("safeRedirectTo", () => {
       "//evil.example/steal",
       "/\\evil.example",
       "javascript:alert(1)",
-      "todos",
+      "meetings",
     ]) {
       expect(safeRedirectTo(target)).toBe("/");
     }
@@ -28,10 +28,10 @@ describe("safeRedirectTo", () => {
 
 describe("signInPath", () => {
   it("carries the page the user wanted", () => {
-    expect(signInPath("/todos?x=1")).toBe("/sign-in?redirectTo=%2Ftodos%3Fx%3D1");
+    expect(signInPath("/meetings?x=1")).toBe("/sign-in?redirectTo=%2Fmeetings%3Fx%3D1");
   });
 
   it("marks an expired session", () => {
-    expect(signInPath("/todos", true)).toBe("/sign-in?redirectTo=%2Ftodos&expired=1");
+    expect(signInPath("/meetings", true)).toBe("/sign-in?redirectTo=%2Fmeetings&expired=1");
   });
 });

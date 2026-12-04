@@ -17,7 +17,7 @@ const MCP_CLIENT_REQUEST = new URLSearchParams({
   client_id: "client-123",
   redirect_uri: "http://localhost:33418/callback",
   response_type: "code",
-  scope: "openid profile email offline_access todos:read",
+  scope: "openid profile email offline_access meetings:read",
   state: "state-1",
   exp: "1893456000",
   sig: "signature",
@@ -46,7 +46,7 @@ describe("ConsentPage", () => {
       "See your name and profile picture",
       "See your email address",
       "Keep access when you are not using it",
-      "Use the “todos:read” permission",
+      "Use the “meetings:read” permission",
     ]);
     expect(screen.getByText("Either way, you go back to localhost:33418.")).toBeInTheDocument();
   });

@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
+import { McpClientId } from "@meeting-assistant/domain/identity/mcp-client";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
 import { ApiOrigin } from "../api-origin/index.ts";
 import { clientLayer } from "../atom-runtime/index.ts";
-import { McpClientDirectoryHttpLayer } from "../identity/index.ts";
-import { todos, TodosHttpClientLayer } from "../todos/index.ts";
+import { McpClientDirectoryHttpLayer, mcpClientProfile } from "../identity/index.ts";
 import { onSessionExpired, sessionExpiries } from "./session-expiry.ts";
 
 const apiAnswering = (status: number, body: string) =>
@@ -29,7 +29,7 @@ const registryAnswering = (status: number, body: string) =>
         initialValues: [
           Atom.initialValue(
             clientLayer,
-            Layer.mergeAll(TodosHttpClientLayer, McpClientDirectoryHttpLayer).pipe(
+            McpClientDirectoryHttpLayer.pipe(
               Layer.provide([ApiOrigin.layer("http://api.test"), apiAnswering(status, body)]),
             ),
           ),
@@ -39,6 +39,8 @@ const registryAnswering = (status: number, body: string) =>
     (registry) => Effect.sync(() => registry.dispose()),
   );
 
+const profile = mcpClientProfile(McpClientId.make("client-123"));
+
 describe("sessionExpiries", () => {
   it.effect("counts a session the api refused, whichever atom made the call", () =>
     Effect.gen(function* () {
@@ -46,7 +48,7 @@ describe("sessionExpiries", () => {
 
       registry.mount(sessionExpiries);
 
-      const error = yield* AtomRegistry.getResult(registry, todos).pipe(Effect.flip);
+      const error = yield* AtomRegistry.getResult(registry, profile).pipe(Effect.flip);
 
       assert.strictEqual(error._tag, "UnauthorizedError");
       assert.strictEqual(registry.get(sessionExpiries), 1);
@@ -63,7 +65,7 @@ describe("sessionExpiries", () => {
         (unsubscribe) => Effect.sync(unsubscribe),
       );
 
-      yield* AtomRegistry.getResult(registry, todos).pipe(Effect.flip);
+      yield* AtomRegistry.getResult(registry, profile).pipe(Effect.flip);
 
       assert.deepStrictEqual(heard, [true]);
     }),
@@ -71,9 +73,9 @@ describe("sessionExpiries", () => {
 
   it.effect("stays put when the api answers", () =>
     Effect.gen(function* () {
-      const registry = yield* registryAnswering(200, `{"todos":[]}`);
+      const registry = yield* registryAnswering(200, `{"client_id":"client-123"}`);
 
-      yield* AtomRegistry.getResult(registry, todos);
+      yield* AtomRegistry.getResult(registry, profile);
 
       assert.strictEqual(registry.get(sessionExpiries), 0);
     }),

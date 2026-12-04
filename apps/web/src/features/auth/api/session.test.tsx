@@ -9,7 +9,7 @@ const renderAt = (path: string, signedIn: boolean) => {
     [
       {
         middleware: [requireSessionWith({ isSignedIn: () => Promise.resolve(signedIn) })],
-        children: [{ path: "todos", element: <p>private todos</p> }],
+        children: [{ path: "meetings", element: <p>private meetings</p> }],
       },
       { path: "sign-in", element: <p>sign in page</p> },
     ],
@@ -29,11 +29,13 @@ describe("requireSession", () => {
       [
         {
           middleware: [requireSessionWith({ isSignedIn: () => Promise.resolve(false) })],
-          children: [{ path: "todos", loader: loadPrivateData, element: <p>private todos</p> }],
+          children: [
+            { path: "meetings", loader: loadPrivateData, element: <p>private meetings</p> },
+          ],
         },
         { path: "sign-in", element: <p>sign in page</p> },
       ],
-      { initialEntries: ["/todos"] },
+      { initialEntries: ["/meetings"] },
     );
 
     render(<RouterProvider router={router} />);
@@ -43,16 +45,16 @@ describe("requireSession", () => {
   });
 
   it("sends a visitor to sign-in and remembers where they were going", async () => {
-    const router = renderAt("/todos?x=1", false);
+    const router = renderAt("/meetings?x=1", false);
 
     expect(await screen.findByText("sign in page")).toBeInTheDocument();
-    expect(router.state.location.search).toBe("?redirectTo=%2Ftodos%3Fx%3D1");
+    expect(router.state.location.search).toBe("?redirectTo=%2Fmeetings%3Fx%3D1");
   });
 
   it("lets a signed-in user through", async () => {
-    renderAt("/todos", true);
+    renderAt("/meetings", true);
 
-    expect(await screen.findByText("private todos")).toBeInTheDocument();
+    expect(await screen.findByText("private meetings")).toBeInTheDocument();
   });
 });
 
@@ -65,7 +67,7 @@ describe("redirectSignedIn", () => {
           loader: redirectSignedInWith({ isSignedIn: () => Promise.resolve(true) }),
           element: <p>sign in page</p>,
         },
-        { path: "todos", element: <p>private todos</p> },
+        { path: "meetings", element: <p>private meetings</p> },
       ],
       { initialEntries: [path] },
     );
@@ -76,9 +78,9 @@ describe("redirectSignedIn", () => {
   };
 
   it("sends a signed-in user on to where they were going", async () => {
-    renderSignInAt("/sign-in?redirectTo=%2Ftodos");
+    renderSignInAt("/sign-in?redirectTo=%2Fmeetings");
 
-    expect(await screen.findByText("private todos")).toBeInTheDocument();
+    expect(await screen.findByText("private meetings")).toBeInTheDocument();
   });
 
   it("shows Sign-in to a signed-in user when an MCP client asks them to sign in again", async () => {

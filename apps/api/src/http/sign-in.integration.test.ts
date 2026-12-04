@@ -228,7 +228,7 @@ const signInWithMicrosoft = (send: Send, claims: IdTokenClaims) =>
     const started = yield* send(
       post("/api/auth/sign-in/social", {
         provider: "microsoft",
-        callbackURL: `${ORIGIN}/todos`,
+        callbackURL: `${ORIGIN}/`,
         errorCallbackURL: `${ORIGIN}/sign-in`,
       }),
     );
@@ -259,7 +259,7 @@ describe("Sign-in", () => {
         const first = yield* signInWithMicrosoft(production, claims);
         const firstUser = yield* sessionUser(production, first.cookie);
 
-        assert.strictEqual(first.location, `${ORIGIN}/todos`);
+        assert.strictEqual(first.location, `${ORIGIN}/`);
         assert.strictEqual(firstUser?.user.email, "ana@contoso.example");
 
         const again = yield* signInWithMicrosoft(production, claims);
