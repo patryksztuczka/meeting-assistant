@@ -1,24 +1,48 @@
 import { assert, describe, it } from "@effect/vitest";
+import { CalendarSyncStatus } from "@meeting-assistant/domain/calendar/calendar-sync-status";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
 import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
 import type { BotSessionState } from "@meeting-assistant/domain/meetings/meeting";
-import { DateTime, Duration, Effect, Layer, Option, Ref } from "effect";
+import type {
+  MeetingNotFoundError,
+  MeetingNotSkippableError,
+} from "@meeting-assistant/domain/meetings/meeting.errors";
+import type { BotPolicy } from "@meeting-assistant/domain/organization/organization";
+import {
+  NotAMemberError,
+  NotAnAdminError,
+} from "@meeting-assistant/domain/organization/organization.errors";
+import { Array as Arr, DateTime, Duration, Effect, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
+import {
+  CalendarService,
+  CalendarUnavailableError,
+  GraphEventId,
+  ICalUId,
+} from "../calendar/index.ts";
+import type { CalendarEventCopy, CalendarEventGroup } from "../calendar/index.ts";
 import {
   OrganizationService,
   defaultOrganizationPolicy,
   leaveRulesOf,
 } from "../organization/index.ts";
+import type { MemberRecord } from "../organization/index.ts";
+import { BotPolicyStore } from "./bot-policy.store.ts";
 import { TranscriptionOutcome } from "./bot-session-machine.ts";
 import type { MailboxMessage } from "./bot-session-machine.ts";
 import { BotSessionMailbox } from "./bot-session-mailbox.ts";
+import { CalendarPlan } from "./calendar-plan.ts";
+import { standingOf } from "./calendar-planning.ts";
 import { MeetingStore } from "./meeting.store.ts";
 import type {
   AdHocSend,
   BotSessionWithHistory,
+  CalendarPlanState,
+  CalendarPlanWrite,
   MeetingRecord,
   MeetingStoreApi,
+  StoredCalendarMeeting,
 } from "./meeting.store.ts";
 import { BotSessionUnavailableError } from "./meetings.errors.ts";
 import { MeetingsService } from "./meetings.service.ts";
@@ -138,7 +162,7 @@ const withService = <A, E>(
 
     const service = yield* MeetingsService.pipe(
       Effect.provide(
-        MeetingsService.layer.pipe(
+        Layer.effect(MeetingsService, MeetingsService.make).pipe(
           Layer.provide(
             Layer.mergeAll(
               Layer.mock(MeetingStore, store),
@@ -152,6 +176,8 @@ const withService = <A, E>(
                   members: [],
                 }),
               }),
+              Layer.mock(CalendarService, {}),
+              Layer.mock(BotPolicyStore, {}),
             ),
           ),
         ),
@@ -483,5 +509,741 @@ describe("MeetingsService for Transcripts and the sweep", () => {
 
       assert.deepStrictEqual(yield* Ref.get(removed), [firstSessionId]);
     }),
+  );
+});
+
+const ben = new User({ id: UserId.make("user-ben"), name: "Ben Ito", email: "ben@example.com" });
+
+const outsider = new User({
+  id: UserId.make("user-zed"),
+  name: "Zed Outside",
+  email: "zed@elsewhere.example",
+});
+
+const memberOf = (user: User, isAdmin = false): MemberRecord => ({
+  userId: user.id,
+  objectId: Option.none(),
+  name: user.name,
+  email: user.email,
+  addresses: [user.email],
+  isAdmin,
+});
+
+const occurrenceId = (day: number) => ICalUId.make(`040000008200E00074C5B7101A82E008-day-${day}`);
+
+const teamsJoinUrl = "https://teams.microsoft.com/meet/4387520962?p=Xc9Rk2";
+
+const copyFor = (
+  holder: User,
+  iCalUId: ICalUId,
+  overrides: Partial<CalendarEventCopy> = {},
+): CalendarEventCopy => ({
+  memberId: holder.id,
+  graphEventId: GraphEventId.make(`AAMk-${holder.id}-${iCalUId}`),
+  iCalUId,
+  kind: "single",
+  seriesMasterId: Option.none(),
+  subject: Option.some("Roadmap review"),
+  startsAt: at("10:00"),
+  endsAt: at("10:30"),
+  allDay: false,
+  cancelled: false,
+  isPrivate: false,
+  organizer: Option.some({ name: ana.name, address: ana.email }),
+  isOrganizer: holder.id === ana.id,
+  response: holder.id === ana.id ? "organizer" : "accepted",
+  respondedAt: Option.none(),
+  attendees: [],
+  onlineMeetingUrl: Option.some(teamsJoinUrl),
+  location: Option.none(),
+  bodyUrls: [],
+  lastModifiedAt: at("08:00"),
+  ...overrides,
+});
+
+const teamsMeeting = (
+  iCalUId: ICalUId,
+  revision: number,
+  overrides: Partial<CalendarEventCopy> = {},
+): CalendarEventGroup => ({
+  iCalUId,
+  revision,
+  copies: [ana, ben].map((holder) => copyFor(holder, iCalUId, overrides)),
+});
+
+const sessionFor = (iCalUId: ICalUId) =>
+  BotSessionId.make(
+    `7c1d2e3f-4a5b-4c6d-8e7f-${iCalUId.slice(-5).replace(/\D/g, "0").padStart(12, "0")}`,
+  );
+
+interface Planning {
+  readonly groups: Ref.Ref<ReadonlyMap<ICalUId, CalendarEventGroup>>;
+  readonly plans: Ref.Ref<ReadonlyMap<ICalUId, CalendarPlanState>>;
+  readonly writes: Ref.Ref<ReadonlyArray<CalendarPlanWrite>>;
+  readonly staleWrites: Ref.Ref<number>;
+  readonly skips: Ref.Ref<ReadonlyMap<ICalUId, ReadonlySet<UserId>>>;
+  readonly policies: Ref.Ref<ReadonlyMap<UserId, BotPolicy>>;
+  readonly refreshed: Ref.Ref<ReadonlyArray<ICalUId>>;
+  readonly calendarDown: Ref.Ref<boolean>;
+  readonly organizationVersion: Ref.Ref<number>;
+}
+
+const storedMeeting = (
+  write: CalendarPlanWrite,
+  before: Option.Option<StoredCalendarMeeting>,
+): Option.Option<StoredCalendarMeeting> =>
+  CalendarPlan.match(write.plan, {
+    NotAMeeting: () =>
+      Option.map(before, (meeting) => ({ ...meeting, standing: standingOf(write.plan) })),
+    CalendarMeeting: (planned) =>
+      Option.some({
+        meetingId,
+        ownerId: planned.ownerId,
+        startsAt: planned.startsAt,
+        endsAt: planned.endsAt,
+        link: planned.link,
+        standing: planned.standing,
+        notetakerName: planned.notetakerName,
+        chatMessage: planned.chatMessage,
+        latestBotSession: Option.isSome(write.newBotSession)
+          ? Option.some({
+              id: sessionFor(write.iCalUId),
+              state: "scheduled" as const,
+              reason: "calendar_scheduled" as const,
+              recordingStartedAt: Option.none(),
+            })
+          : Option.flatMap(before, (meeting) => meeting.latestBotSession),
+      }),
+  });
+
+const planningStore = (planning: Planning): Partial<MeetingStoreApi> => ({
+  loadCalendarPlan: (iCalUId) =>
+    Effect.map(Ref.get(planning.plans), (plans) => Option.fromUndefinedOr(plans.get(iCalUId))),
+  skipsOf: () => Ref.get(planning.skips),
+  skip: (_, userId) =>
+    Ref.update(
+      planning.skips,
+      (skips) => new Map([...skips, [occurrenceId(1), new Set([userId])]]),
+    ),
+  planBases: () =>
+    Effect.map(Ref.get(planning.plans), (plans) =>
+      [...plans].map(([iCalUId, { basis }]) => ({ iCalUId, ...basis })),
+    ),
+  upcomingCalendarMeetingsOf: () =>
+    Effect.map(Ref.get(planning.plans), (plans) => [...plans.keys()]),
+  applyCalendarPlan: (write) =>
+    Effect.gen(function* () {
+      const stale = yield* Ref.getAndUpdate(planning.staleWrites, (left) => Math.max(0, left - 1));
+      const current = Option.fromUndefinedOr((yield* Ref.get(planning.plans)).get(write.iCalUId));
+      const expected = Option.map(current, (state) => state.version);
+
+      const unexpected =
+        Option.getOrElse(expected, () => -1) !== Option.getOrElse(write.expectedVersion, () => -1);
+
+      if (stale > 0 || unexpected) {
+        return "stale" as const;
+      }
+
+      const meeting = storedMeeting(
+        write,
+        Option.flatMap(current, (state) => state.meeting),
+      );
+
+      yield* Ref.update(planning.writes, (writes) => [...writes, write]);
+      yield* Ref.update(
+        planning.plans,
+        (plans) =>
+          new Map([
+            ...plans,
+            [
+              write.iCalUId,
+              {
+                version: Option.getOrElse(expected, () => 0) + 1,
+                basis: write.basis,
+                meeting,
+              },
+            ],
+          ]),
+      );
+
+      return {
+        meetingId: Option.map(meeting, (found) => found.meetingId),
+        wake: Option.isSome(write.newBotSession)
+          ? Option.some(sessionFor(write.iCalUId))
+          : Option.flatMap(meeting, (found) => Option.map(found.latestBotSession, ({ id }) => id)),
+      };
+    }),
+});
+
+const withPlanning = <A, E>(
+  setup: {
+    readonly groups: ReadonlyArray<CalendarEventGroup>;
+    readonly store?: (planning: Planning) => Partial<MeetingStoreApi>;
+    readonly policies?: ReadonlyMap<UserId, BotPolicy>;
+    readonly staleWrites?: number;
+  },
+  test: (
+    service: MeetingsService["Service"],
+    planning: Planning,
+    mailbox: Mailbox,
+  ) => Effect.Effect<A, E>,
+) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(DateTime.toEpochMillis(at("08:00")));
+    const mailbox = yield* makeMailbox;
+
+    const planning: Planning = {
+      groups: yield* Ref.make<ReadonlyMap<ICalUId, CalendarEventGroup>>(
+        new Map(setup.groups.map((group) => [group.iCalUId, group])),
+      ),
+      plans: yield* Ref.make<ReadonlyMap<ICalUId, CalendarPlanState>>(new Map()),
+      writes: yield* Ref.make<ReadonlyArray<CalendarPlanWrite>>([]),
+      staleWrites: yield* Ref.make(setup.staleWrites ?? 0),
+      skips: yield* Ref.make<ReadonlyMap<ICalUId, ReadonlySet<UserId>>>(new Map()),
+      policies: yield* Ref.make(setup.policies ?? new Map<UserId, BotPolicy>()),
+      refreshed: yield* Ref.make<ReadonlyArray<ICalUId>>([]),
+      calendarDown: yield* Ref.make(false),
+      organizationVersion: yield* Ref.make(4),
+    };
+
+    const snapshot = Effect.map(Ref.get(planning.organizationVersion), (version) => ({
+      version,
+      policy: defaultOrganizationPolicy,
+      connection: Option.some({ connectedAt: at("07:00") }),
+      members: [memberOf(ana, true), memberOf(ben)],
+    }));
+
+    const requireMember = (user: User) =>
+      Effect.flatMap(snapshot, ({ members }) =>
+        Effect.fromOption(Arr.findFirst(members, (member) => member.userId === user.id)).pipe(
+          Effect.mapError(() => new NotAMemberError()),
+        ),
+      );
+
+    const organizationLayer = Layer.mock(OrganizationService, {
+      snapshot,
+      requireMember,
+      requireAdmin: (user, operation) =>
+        Effect.flatMap(snapshot, ({ members }) =>
+          Effect.fromOption(
+            Option.filter(
+              Arr.findFirst(members, (member) => member.userId === user.id),
+              (member) => member.isAdmin,
+            ),
+          ).pipe(Effect.mapError(() => new NotAnAdminError({ operation }))),
+        ),
+    });
+
+    const calendarLayer = Layer.mock(CalendarService, {
+      groups: (iCalUIds) =>
+        Effect.map(Ref.get(planning.groups), (groups) =>
+          iCalUIds.flatMap((iCalUId) =>
+            Option.toArray(Option.fromUndefinedOr(groups.get(iCalUId))),
+          ),
+        ),
+      revisions: () =>
+        Effect.map(Ref.get(planning.groups), (groups) =>
+          [...groups.values()].map(({ iCalUId, revision }) => ({ iCalUId, revision })),
+        ),
+      refreshGroup: (iCalUId) =>
+        Effect.flatMap(Ref.get(planning.calendarDown), (down) =>
+          down
+            ? Effect.fail(new CalendarUnavailableError({ iCalUId, cause: "Graph is down" }))
+            : Ref.update(planning.refreshed, (refreshed) => [...refreshed, iCalUId]),
+        ),
+      statusOf: () =>
+        Effect.succeed(
+          new Map([
+            [
+              ana.id,
+              new CalendarSyncStatus({
+                state: "current",
+                changeNotifications: true,
+                lastSyncedAt: at("07:55"),
+                detail: null,
+              }),
+            ],
+          ]),
+        ),
+    });
+
+    const botPolicyLayer = Layer.mock(BotPolicyStore, {
+      of: (userIds) =>
+        Effect.map(
+          Ref.get(planning.policies),
+          (policies) =>
+            new Map(
+              userIds.flatMap((userId) =>
+                Option.toArray(
+                  Option.map(
+                    Option.fromUndefinedOr(policies.get(userId)),
+                    (policy) => [userId, policy] as const,
+                  ),
+                ),
+              ),
+            ),
+        ),
+      set: (userId, policy) =>
+        Ref.update(planning.policies, (policies) => {
+          const next = new Map(policies);
+
+          Option.match(policy, {
+            onNone: () => next.delete(userId),
+            onSome: (chosen) => next.set(userId, chosen),
+          });
+
+          return next;
+        }),
+    });
+
+    const mailboxLayer = Layer.succeed(BotSessionMailbox, {
+      send: (id, message) => Ref.update(mailbox.sent, (sent) => [...sent, `${message._tag}:${id}`]),
+    });
+
+    const service = yield* MeetingsService.pipe(
+      Effect.provide(
+        Layer.effect(MeetingsService, MeetingsService.make).pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.mock(MeetingStore, {
+                ...planningStore(planning),
+                ...setup.store?.(planning),
+              }),
+              mailboxLayer,
+              Layer.mock(RecordingArchive, {}),
+              organizationLayer,
+              calendarLayer,
+              botPolicyLayer,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return yield* test(service, planning, mailbox);
+  });
+
+const writtenPlans = (planning: Planning) =>
+  Effect.map(Ref.get(planning.writes), (writes) =>
+    writes.map((write) => ({
+      iCalUId: write.iCalUId,
+      plan: CalendarPlan.match(write.plan, {
+        NotAMeeting: ({ reason }) => reason,
+        CalendarMeeting: ({ ownerId, standing, notetakerName }) =>
+          `${ownerId} ${standing} ${notetakerName}`,
+      }),
+      scheduledFor: Option.getOrNull(
+        Option.map(write.newBotSession, (session) => DateTime.formatIso(session.scheduledFor)),
+      ),
+    })),
+  );
+
+describe("MeetingsService.syncFromCalendar", () => {
+  it.effect("plans one Meeting and one Notetaker for an internal Teams meeting and wakes it", () =>
+    withPlanning({ groups: [teamsMeeting(occurrenceId(1), 1)] }, (service, planning, mailbox) =>
+      Effect.gen(function* () {
+        yield* service.syncFromCalendar([occurrenceId(1), occurrenceId(1)]);
+
+        assert.deepStrictEqual(yield* writtenPlans(planning), [
+          {
+            iCalUId: occurrenceId(1),
+            plan: "user-ana attend Lucja Nowak Notetaker",
+            scheduledFor: "2026-12-04T09:59:00.000Z",
+          },
+        ]);
+        assert.deepStrictEqual(yield* Ref.get(mailbox.sent), [
+          `Wake:${sessionFor(occurrenceId(1))}`,
+        ]);
+      }),
+    ),
+  );
+
+  it.effect("writes nothing when the Meeting is planned again from the same calendar", () =>
+    withPlanning({ groups: [teamsMeeting(occurrenceId(1), 1)] }, (service, planning) =>
+      Effect.gen(function* () {
+        yield* service.syncFromCalendar([occurrenceId(1)]);
+        yield* service.syncFromCalendar([occurrenceId(1)]);
+
+        assert.strictEqual((yield* Ref.get(planning.writes)).length, 1);
+      }),
+    ),
+  );
+
+  it.effect("updates the Meeting and wakes its Bot Session when the meeting moves", () =>
+    withPlanning({ groups: [teamsMeeting(occurrenceId(1), 1)] }, (service, planning, mailbox) =>
+      Effect.gen(function* () {
+        yield* service.syncFromCalendar([occurrenceId(1)]);
+        yield* Ref.set(
+          planning.groups,
+          new Map([
+            [
+              occurrenceId(1),
+              teamsMeeting(occurrenceId(1), 2, { startsAt: at("11:00"), endsAt: at("11:30") }),
+            ],
+          ]),
+        );
+        yield* service.syncFromCalendar([occurrenceId(1)]);
+
+        const writes = yield* Ref.get(planning.writes);
+
+        assert.deepStrictEqual(
+          writes.map((write) => Option.isSome(write.newBotSession)),
+          [true, false],
+        );
+        assert.deepStrictEqual(yield* Ref.get(mailbox.sent), [
+          `Wake:${sessionFor(occurrenceId(1))}`,
+          `Wake:${sessionFor(occurrenceId(1))}`,
+        ]);
+      }),
+    ),
+  );
+
+  it.effect("gives no Notetaker to a meeting whose Organizer's Bot Policy is none", () =>
+    withPlanning(
+      { groups: [teamsMeeting(occurrenceId(1), 1)], policies: new Map([[ana.id, "none"]]) },
+      (service, planning, mailbox) =>
+        Effect.gen(function* () {
+          yield* service.syncFromCalendar([occurrenceId(1)]);
+
+          assert.deepStrictEqual(yield* writtenPlans(planning), [
+            {
+              iCalUId: occurrenceId(1),
+              plan: "user-ana bot_policy Lucja Nowak Notetaker",
+              scheduledFor: null,
+            },
+          ]);
+          assert.deepStrictEqual(yield* Ref.get(mailbox.sent), []);
+        }),
+    ),
+  );
+
+  it.effect("gives each Occurrence of a daily Series its own Bot Session", () =>
+    withPlanning(
+      {
+        groups: [1, 2, 3].map((day) =>
+          teamsMeeting(occurrenceId(day), 1, {
+            kind: "occurrence",
+            startsAt: DateTime.makeUnsafe(`2026-12-0${3 + day}T10:00:00.000Z`),
+            endsAt: DateTime.makeUnsafe(`2026-12-0${3 + day}T10:30:00.000Z`),
+          }),
+        ),
+      },
+      (service, planning) =>
+        Effect.gen(function* () {
+          yield* service.syncFromCalendar([1, 2, 3].map(occurrenceId));
+
+          assert.deepStrictEqual(
+            (yield* writtenPlans(planning))
+              .map(({ scheduledFor }) => scheduledFor ?? "")
+              .toSorted((left, right) => left.localeCompare(right)),
+            ["2026-12-04T09:59:00.000Z", "2026-12-05T09:59:00.000Z", "2026-12-06T09:59:00.000Z"],
+          );
+        }),
+    ),
+  );
+
+  it.effect("reads again and writes once when another planner wrote first", () =>
+    withPlanning(
+      { groups: [teamsMeeting(occurrenceId(1), 1)], staleWrites: 1 },
+      (service, planning) =>
+        Effect.gen(function* () {
+          yield* service.syncFromCalendar([occurrenceId(1)]);
+
+          assert.strictEqual((yield* Ref.get(planning.writes)).length, 1);
+        }),
+    ),
+  );
+
+  it.effect("fails for the queue to retry when the plan is overwritten twice", () =>
+    withPlanning(
+      { groups: [teamsMeeting(occurrenceId(1), 1)], staleWrites: 2 },
+      (service, planning) =>
+        Effect.gen(function* () {
+          const error = yield* Effect.flip(service.syncFromCalendar([occurrenceId(1)]));
+
+          assert.strictEqual(error._tag, "MeetingPlanConflictError");
+          assert.deepStrictEqual(yield* Ref.get(planning.writes), []);
+        }),
+    ),
+  );
+
+  it.effect("leaves a Meeting alone once its Notetaker recorded", () =>
+    withPlanning(
+      {
+        groups: [teamsMeeting(occurrenceId(1), 2, { cancelled: true })],
+        store: () => ({
+          loadCalendarPlan: () =>
+            Effect.succeedSome({
+              version: 1,
+              basis: { calendarRevision: 1, organizationVersion: 4 },
+              meeting: Option.some({
+                meetingId,
+                ownerId: ana.id,
+                startsAt: at("10:00"),
+                endsAt: at("10:30"),
+                link: MeetingLink.make(teamsJoinUrl),
+                standing: "attend" as const,
+                notetakerName: "Lucja Nowak Notetaker",
+                chatMessage: "Recording a transcript for Łucja Nowak",
+                latestBotSession: Option.some({
+                  id: firstSessionId,
+                  state: "recording" as const,
+                  reason: "admitted" as const,
+                  recordingStartedAt: Option.some(at("10:01")),
+                }),
+              }),
+            }),
+        }),
+      },
+      (service, planning) =>
+        Effect.gen(function* () {
+          yield* service.syncFromCalendar([occurrenceId(1)]);
+
+          assert.deepStrictEqual(yield* Ref.get(planning.writes), []);
+        }),
+    ),
+  );
+});
+
+describe("MeetingsService.syncStale", () => {
+  it.effect("replans only what changed since it was planned", () =>
+    withPlanning(
+      { groups: [1, 2, 3].map((day) => teamsMeeting(occurrenceId(day), 1)) },
+      (service, planning) =>
+        Effect.gen(function* () {
+          yield* service.syncFromCalendar([occurrenceId(1), occurrenceId(2)]);
+          yield* Ref.update(
+            planning.groups,
+            (groups) =>
+              new Map([
+                ...groups,
+                [
+                  occurrenceId(2),
+                  teamsMeeting(occurrenceId(2), 2, { startsAt: at("11:00"), endsAt: at("11:30") }),
+                ],
+              ]),
+          );
+          yield* Ref.set(planning.writes, []);
+
+          const planned = yield* service.syncStale;
+
+          assert.strictEqual(planned, 2);
+          assert.deepStrictEqual(
+            (yield* Ref.get(planning.writes)).map((write) => write.iCalUId).toSorted(),
+            [occurrenceId(2), occurrenceId(3)],
+          );
+        }),
+    ),
+  );
+
+  it.effect("replans every Meeting after the Organization changed", () =>
+    withPlanning({ groups: [teamsMeeting(occurrenceId(1), 1)] }, (service, planning) =>
+      Effect.gen(function* () {
+        yield* service.syncFromCalendar([occurrenceId(1)]);
+        yield* Ref.set(planning.organizationVersion, 5);
+
+        assert.strictEqual(yield* service.syncStale, 1);
+        assert.strictEqual((yield* Ref.get(planning.writes)).length, 2);
+      }),
+    ),
+  );
+});
+
+describe("MeetingsService.checkBeforeJoin", () => {
+  it.effect("fetches the copies fresh, replans and wakes nobody", () =>
+    withPlanning({ groups: [teamsMeeting(occurrenceId(1), 1)] }, (service, planning, mailbox) =>
+      Effect.gen(function* () {
+        yield* service.syncFromCalendar([occurrenceId(1)]);
+        yield* Ref.set(mailbox.sent, []);
+        yield* Ref.set(
+          planning.groups,
+          new Map([[occurrenceId(1), teamsMeeting(occurrenceId(1), 2, { cancelled: true })]]),
+        );
+
+        yield* service.checkBeforeJoin(occurrenceId(1));
+
+        assert.deepStrictEqual(yield* Ref.get(planning.refreshed), [occurrenceId(1)]);
+        assert.deepStrictEqual(
+          (yield* writtenPlans(planning)).map(({ plan }) => plan),
+          ["user-ana attend Lucja Nowak Notetaker", "user-ana cancelled Lucja Nowak Notetaker"],
+        );
+        assert.deepStrictEqual(yield* Ref.get(mailbox.sent), []);
+      }),
+    ),
+  );
+
+  it.effect("fails without replanning when the calendar cannot be read", () =>
+    withPlanning({ groups: [teamsMeeting(occurrenceId(1), 1)] }, (service, planning) =>
+      Effect.gen(function* () {
+        yield* Ref.set(planning.calendarDown, true);
+
+        const error = yield* Effect.flip(service.checkBeforeJoin(occurrenceId(1)));
+
+        assert.strictEqual(error._tag, "CalendarUnavailableError");
+        assert.deepStrictEqual(yield* Ref.get(planning.writes), []);
+      }),
+    ),
+  );
+});
+
+const calendarMeetingRecord = (
+  botSessions: ReadonlyArray<BotSessionWithHistory>,
+): MeetingRecord => ({
+  ...meeting(botSessions),
+  calendar: Option.some({
+    iCalUId: occurrenceId(1),
+    title: Option.some("Roadmap review"),
+    standing: "attend",
+  }),
+});
+
+const refusal = (skip: Effect.Effect<unknown, MeetingNotFoundError | MeetingNotSkippableError>) =>
+  skip.pipe(
+    Effect.as("skipped"),
+    Effect.catchTag("MeetingNotSkippableError", (error) => Effect.succeed(error.reason)),
+  );
+
+describe("MeetingsService.skipMeeting", () => {
+  const scheduled = botSession(firstSessionId, "scheduled", "09:59", [
+    entry(1, "08:00", "scheduled", "calendar_scheduled"),
+  ]);
+
+  it.effect("records the Owner's Skip, replans and wakes the Bot Session", () =>
+    withPlanning(
+      {
+        groups: [teamsMeeting(occurrenceId(1), 1)],
+        store: () => findsOnly(calendarMeetingRecord([scheduled])),
+      },
+      (service, planning, mailbox) =>
+        Effect.gen(function* () {
+          yield* service.syncFromCalendar([occurrenceId(1)]);
+
+          const skipped = yield* service.skipMeeting(ana.id, meetingId);
+
+          assert.strictEqual(skipped.id, meetingId);
+          assert.deepStrictEqual(
+            (yield* writtenPlans(planning)).map(({ plan }) => plan),
+            ["user-ana attend Lucja Nowak Notetaker", "user-ana skipped Lucja Nowak Notetaker"],
+          );
+          assert.deepStrictEqual(yield* Ref.get(mailbox.sent), [
+            `Wake:${sessionFor(occurrenceId(1))}`,
+            `Wake:${sessionFor(occurrenceId(1))}`,
+          ]);
+        }),
+    ),
+  );
+
+  it.effect("refuses an Ad-hoc Meeting", () =>
+    withPlanning({ groups: [], store: () => findsOnly(meeting([])) }, (service) =>
+      Effect.gen(function* () {
+        assert.strictEqual(yield* refusal(service.skipMeeting(ana.id, meetingId)), "ad_hoc");
+      }),
+    ),
+  );
+
+  it.effect("refuses a Meeting whose Notetaker already joined", () =>
+    withPlanning(
+      {
+        groups: [],
+        store: () =>
+          findsOnly(
+            calendarMeetingRecord([{ ...recording, recordingStartedAt: Option.some(at("09:42")) }]),
+          ),
+      },
+      (service) =>
+        Effect.gen(function* () {
+          assert.strictEqual(
+            yield* refusal(service.skipMeeting(ana.id, meetingId)),
+            "already_joined",
+          );
+        }),
+    ),
+  );
+
+  it.effect("hides another Member's Meeting", () =>
+    withPlanning(
+      { groups: [], store: () => findsOnly(calendarMeetingRecord([scheduled])) },
+      (service) =>
+        Effect.gen(function* () {
+          const error = yield* Effect.flip(service.skipMeeting(ben.id, meetingId));
+
+          assert.strictEqual(error._tag, "MeetingNotFoundError");
+        }),
+    ),
+  );
+});
+
+describe("MeetingsService.setMyBotPolicy", () => {
+  it.effect("saves the choice and replans the Member's Meetings before it returns", () =>
+    withPlanning({ groups: [teamsMeeting(occurrenceId(1), 1)] }, (service, planning, mailbox) =>
+      Effect.gen(function* () {
+        yield* service.syncFromCalendar([occurrenceId(1)]);
+
+        const chosen = yield* service.setMyBotPolicy(ana, "none");
+
+        assert.deepStrictEqual([chosen.botPolicy, chosen.chosen], ["none", "none"]);
+        assert.deepStrictEqual(
+          (yield* writtenPlans(planning)).map(({ plan }) => plan),
+          ["user-ana attend Lucja Nowak Notetaker", "user-ana bot_policy Lucja Nowak Notetaker"],
+        );
+        assert.strictEqual((yield* Ref.get(mailbox.sent)).length, 2);
+      }),
+    ),
+  );
+
+  it.effect("goes back to the Organization's Default Bot Policy", () =>
+    withPlanning({ groups: [], policies: new Map([[ana.id, "none"]]) }, (service, planning) =>
+      Effect.gen(function* () {
+        const chosen = yield* service.setMyBotPolicy(ana, "organization_default");
+
+        assert.deepStrictEqual([chosen.botPolicy, chosen.chosen], ["all", "organization_default"]);
+        assert.isFalse((yield* Ref.get(planning.policies)).has(ana.id));
+      }),
+    ),
+  );
+
+  it.effect("refuses someone who is not a Member", () =>
+    withPlanning({ groups: [] }, (service, planning) =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(service.setMyBotPolicy(outsider, "none"));
+
+        assert.strictEqual(error._tag, "NotAMemberError");
+        assert.strictEqual((yield* Ref.get(planning.policies)).size, 0);
+      }),
+    ),
+  );
+});
+
+describe("MeetingsService.listMembers", () => {
+  it.effect("shows every Member's Bot Policy and calendar", () =>
+    withPlanning({ groups: [], policies: new Map([[ben.id, "organized_by_me"]]) }, (service) =>
+      Effect.gen(function* () {
+        const members = yield* service.listMembers(ana);
+
+        assert.deepStrictEqual(
+          members.map((member) => [
+            member.userId,
+            member.admin,
+            member.botPolicy,
+            member.botPolicyChosen,
+            member.calendar.state,
+          ]),
+          [
+            [ana.id, true, "all", false, "current"],
+            [ben.id, false, "organized_by_me", true, "starting"],
+          ],
+        );
+      }),
+    ),
+  );
+
+  it.effect("refuses a Member who is not an Admin", () =>
+    withPlanning({ groups: [] }, (service) =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(service.listMembers(ben));
+
+        assert.strictEqual(error._tag, "NotAnAdminError");
+      }),
+    ),
   );
 });

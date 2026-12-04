@@ -1,3 +1,4 @@
+import { CalendarSyncStatus } from "@meeting-assistant/domain/calendar/calendar-sync-status";
 import type { User, UserId } from "@meeting-assistant/domain/identity/user";
 import {
   BotSessionView,
@@ -20,30 +21,39 @@ import {
   BotSessionUnreachableError,
   MeetingNotFoundError,
 } from "@meeting-assistant/domain/meetings/meeting.errors";
-import type { MeetingNotSkippableError } from "@meeting-assistant/domain/meetings/meeting.errors";
-import type {
-  MemberOverview,
-  MyBotPolicy,
-  BotPolicyChoice,
-} from "@meeting-assistant/domain/meetings/members";
+import { MeetingNotSkippableError } from "@meeting-assistant/domain/meetings/meeting.errors";
+import { MemberOverview, MyBotPolicy } from "@meeting-assistant/domain/meetings/members";
+import type { BotPolicyChoice } from "@meeting-assistant/domain/meetings/members";
 import type {
   NotAMemberError,
   NotAnAdminError,
 } from "@meeting-assistant/domain/organization/organization.errors";
-import { Context, DateTime, Effect, Layer, Option } from "effect";
+import { Context, DateTime, Duration, Effect, Layer, Option } from "effect";
 
-import type { CalendarUnavailableError, ICalUId } from "../calendar/index.ts";
+import { CalendarService } from "../calendar/index.ts";
+import type { CalendarUnavailableError, ICalUId, TimeWindow } from "../calendar/index.ts";
 import { OrganizationService, leaveRulesOf, lobbyTimeoutOf } from "../organization/index.ts";
+import type { OrganizationSnapshot } from "../organization/index.ts";
+import { BotPolicyStore } from "./bot-policy.store.ts";
 import { BotSessionMessage, isCancellable } from "./bot-session-machine.ts";
 import type { TranscriptionOutcome } from "./bot-session-machine.ts";
 import { BotSessionMailbox } from "./bot-session-mailbox.ts";
+import { botSessionTiming } from "./bot-session-timing.ts";
+import { CalendarPlan } from "./calendar-plan.ts";
+import {
+  isApplied,
+  isFrozen,
+  membersInvolved,
+  needsBotSession,
+  planMeeting,
+} from "./calendar-planning.ts";
 import { adHocReuseSince } from "./meeting-link.ts";
 import { meetingRange } from "./meeting-range.ts";
 import { MeetingStore } from "./meeting.store.ts";
 import type { BotSessionWithHistory, LatestBotSession, MeetingRecord } from "./meeting.store.ts";
+import { MeetingPlanConflictError } from "./meetings.errors.ts";
 import type {
   BotSessionUnavailableError,
-  MeetingPlanConflictError,
   RecordingReadError,
   RecordingWriteError,
 } from "./meetings.errors.ts";
@@ -99,7 +109,7 @@ export interface MeetingsServiceApi {
   ) => Effect.Effect<void, MeetingPlanConflictError>;
   readonly syncStale: Effect.Effect<number>;
   readonly checkBeforeJoin: (
-    meetingId: MeetingId,
+    iCalUId: ICalUId,
   ) => Effect.Effect<void, CalendarUnavailableError | MeetingPlanConflictError>;
   readonly skipMeeting: (
     userId: UserId,
@@ -116,9 +126,11 @@ export interface MeetingsServiceApi {
 
 const WAKE_CONCURRENCY = 4;
 
-const NOTHING_SENT = "No Notetaker has been sent to this meeting.";
+const PLAN_CONCURRENCY = 4;
 
-const notBuilt = (method: string) => Effect.die(`MeetingsService.${method} is not built yet`);
+const PLANNING_HORIZON = Duration.days(14);
+
+const NOTHING_SENT = "No Notetaker has been sent to this meeting.";
 
 const newestFirst = (
   sessions: ReadonlyArray<BotSessionWithHistory>,
@@ -186,6 +198,19 @@ const toMeeting = (record: MeetingRecord): Meeting =>
     summary: summaryOf(record),
   });
 
+const horizonFrom = (now: DateTime.Utc): TimeWindow => ({
+  from: now,
+  to: DateTime.addDuration(now, PLANNING_HORIZON),
+});
+
+const calendarStatusBefore = (organization: OrganizationSnapshot): CalendarSyncStatus =>
+  new CalendarSyncStatus({
+    state: Option.isSome(organization.connection) ? "starting" : "waiting_for_connection",
+    changeNotifications: false,
+    lastSyncedAt: null,
+    detail: null,
+  });
+
 const toSummary = (record: MeetingRecord): MeetingSummary =>
   new MeetingSummary({
     id: record.id,
@@ -205,6 +230,8 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
       const mailbox = yield* BotSessionMailbox;
       const archive = yield* RecordingArchive;
       const organization = yield* OrganizationService;
+      const calendar = yield* CalendarService;
+      const botPolicies = yield* BotPolicyStore;
 
       const findOwned = Effect.fnUntraced(function* (userId: UserId, id: MeetingId) {
         const found = yield* store.findMeeting(userId, id);
@@ -218,6 +245,113 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
 
       const wake = (botSessionId: BotSessionId) =>
         mailbox.send(botSessionId, BotSessionMessage.cases.Wake.make({}));
+
+      const wakeReplanned = (woken: Option.Option<BotSessionId>) =>
+        Option.match(woken, {
+          onNone: () => Effect.void,
+          onSome: (botSessionId) =>
+            wake(botSessionId).pipe(
+              Effect.catchTag("BotSessionUnavailableError", (error) =>
+                Effect.logWarning(
+                  "Replanned Bot Session did not answer the wake; it reads its Meeting at its next wake",
+                  error,
+                ),
+              ),
+            ),
+        });
+
+      const planOnce = Effect.fnUntraced(function* (iCalUId: ICalUId) {
+        const state = yield* store.loadCalendarPlan(iCalUId);
+        const stored = Option.flatMap(state, (found) => found.meeting);
+
+        if (Option.exists(stored, isFrozen)) {
+          return Option.none<BotSessionId>();
+        }
+
+        const [groups, snapshot, skips] = yield* Effect.all(
+          [calendar.groups([iCalUId]), organization.snapshot, store.skipsOf([iCalUId])],
+          { concurrency: "unbounded" },
+        );
+
+        const group = groups.find((found) => found.iCalUId === iCalUId) ?? {
+          iCalUId,
+          revision: 0,
+          copies: [],
+        };
+
+        const policies = yield* botPolicies.of(membersInvolved(group, snapshot));
+        const now = yield* DateTime.now;
+
+        const plan = planMeeting({
+          group,
+          organization: snapshot,
+          botPolicies: policies,
+          skippedBy: skips.get(iCalUId) ?? new Set(),
+        });
+
+        const basis = {
+          calendarRevision: group.revision,
+          organizationVersion: snapshot.version,
+        };
+
+        const newBotSession =
+          CalendarPlan.guards.CalendarMeeting(plan) && needsBotSession(plan, stored, now)
+            ? Option.some({
+                scheduledFor: DateTime.subtractDuration(plan.startsAt, botSessionTiming.joinLead),
+                rules: {
+                  lobbyTimeout: lobbyTimeoutOf(snapshot.policy),
+                  leaveRules: leaveRulesOf(snapshot.policy),
+                },
+              })
+            : Option.none();
+
+        if (Option.isNone(newBotSession) && isApplied(state, basis, plan)) {
+          return Option.none<BotSessionId>();
+        }
+
+        const applied = yield* store.applyCalendarPlan({
+          iCalUId,
+          expectedVersion: Option.map(state, (found) => found.version),
+          basis,
+          plan,
+          newBotSession,
+          at: now,
+        });
+
+        return applied === "stale" ? applied : applied.wake;
+      });
+
+      const planOne = Effect.fnUntraced(function* (iCalUId: ICalUId) {
+        const first = yield* planOnce(iCalUId);
+
+        if (first !== "stale") {
+          return first;
+        }
+
+        const second = yield* planOnce(iCalUId);
+
+        if (second === "stale") {
+          return yield* new MeetingPlanConflictError({ iCalUId });
+        }
+
+        return second;
+      });
+
+      const planAndWake = (iCalUId: ICalUId) => Effect.flatMap(planOne(iCalUId), wakeReplanned);
+
+      const planAndWakeOrLog = (iCalUId: ICalUId) =>
+        planAndWake(iCalUId).pipe(
+          Effect.as(1),
+          Effect.catchTag("MeetingPlanConflictError", (error) =>
+            Effect.as(
+              Effect.logWarning(
+                "Meeting not replanned after two conflicting writes; the next sweep or Pre-join check plans it",
+                error,
+              ),
+              0,
+            ),
+          ),
+        );
 
       const sendBot = Effect.fn("MeetingsService.sendBot")(function* (
         owner: User,
@@ -373,6 +507,133 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         return woken.reduce((total, count) => total + count, 0);
       }).pipe(Effect.withSpan("MeetingsService.wakeOverdue"));
 
+      const syncFromCalendar = Effect.fn("MeetingsService.syncFromCalendar")(function* (
+        iCalUIds: ReadonlyArray<ICalUId>,
+      ) {
+        yield* Effect.forEach(new Set(iCalUIds), planAndWake, {
+          concurrency: PLAN_CONCURRENCY,
+          discard: true,
+        });
+      });
+
+      const syncStale = Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        const window = horizonFrom(now);
+
+        const [revisions, bases, snapshot] = yield* Effect.all(
+          [calendar.revisions(window), store.planBases(window), organization.snapshot],
+          { concurrency: "unbounded" },
+        );
+
+        const plannedFrom = new Map(bases.map((base) => [base.iCalUId, base]));
+        const current = new Set(revisions.map((revision) => revision.iCalUId));
+
+        const changed = revisions
+          .filter(({ iCalUId, revision }) => {
+            const base = plannedFrom.get(iCalUId);
+
+            return (
+              base === undefined ||
+              base.calendarRevision !== revision ||
+              base.organizationVersion !== snapshot.version
+            );
+          })
+          .map(({ iCalUId }) => iCalUId);
+
+        const gone = bases
+          .filter(({ iCalUId }) => !current.has(iCalUId))
+          .map(({ iCalUId }) => iCalUId);
+
+        const planned = yield* Effect.forEach([...changed, ...gone], planAndWakeOrLog, {
+          concurrency: PLAN_CONCURRENCY,
+        });
+
+        return planned.reduce((total, count) => total + count, 0);
+      }).pipe(Effect.withSpan("MeetingsService.syncStale"));
+
+      const checkBeforeJoin = Effect.fn("MeetingsService.checkBeforeJoin")(function* (
+        iCalUId: ICalUId,
+      ) {
+        yield* calendar.refreshGroup(iCalUId);
+        yield* planOne(iCalUId);
+      });
+
+      const skipMeeting = Effect.fn("MeetingsService.skipMeeting")(function* (
+        userId: UserId,
+        id: MeetingId,
+      ) {
+        const record = yield* findOwned(userId, id);
+
+        if (Option.isNone(record.calendar)) {
+          return yield* new MeetingNotSkippableError({ meetingId: id, reason: "ad_hoc" });
+        }
+
+        const joined = Option.exists(latestOf(record), (session) =>
+          Option.isSome(session.recordingStartedAt),
+        );
+
+        if (joined) {
+          return yield* new MeetingNotSkippableError({ meetingId: id, reason: "already_joined" });
+        }
+
+        yield* store.skip(id, userId, yield* DateTime.now);
+        yield* planAndWakeOrLog(record.calendar.value.iCalUId);
+
+        return toMeeting(yield* findOwned(userId, id));
+      });
+
+      const setMyBotPolicy = Effect.fn("MeetingsService.setMyBotPolicy")(function* (
+        user: User,
+        choice: BotPolicyChoice,
+      ) {
+        yield* organization.requireMember(user);
+
+        const now = yield* DateTime.now;
+        const own = choice === "organization_default" ? Option.none() : Option.some(choice);
+
+        yield* botPolicies.set(user.id, own, now);
+
+        const owned = yield* store.upcomingCalendarMeetingsOf(user.id, horizonFrom(now));
+
+        yield* Effect.forEach(owned, planAndWakeOrLog, {
+          concurrency: PLAN_CONCURRENCY,
+          discard: true,
+        });
+
+        const { policy } = yield* organization.snapshot;
+
+        return new MyBotPolicy({
+          botPolicy: Option.getOrElse(own, () => policy.defaultBotPolicy),
+          chosen: choice,
+        });
+      });
+
+      const listMembers = Effect.fn("MeetingsService.listMembers")(function* (user: User) {
+        yield* organization.requireAdmin(user, "list Members");
+
+        const snapshot = yield* organization.snapshot;
+        const memberIds = snapshot.members.map((member) => member.userId);
+
+        const [policies, statuses] = yield* Effect.all(
+          [botPolicies.of(memberIds), calendar.statusOf(memberIds)],
+          { concurrency: "unbounded" },
+        );
+
+        return snapshot.members.map((member) => {
+          const own = Option.fromUndefinedOr(policies.get(member.userId));
+
+          return new MemberOverview({
+            userId: member.userId,
+            name: member.name,
+            email: member.email,
+            admin: member.isAdmin,
+            botPolicy: Option.getOrElse(own, () => snapshot.policy.defaultBotPolicy),
+            botPolicyChosen: Option.isSome(own),
+            calendar: statuses.get(member.userId) ?? calendarStatusBefore(snapshot),
+          });
+        });
+      });
+
       return {
         sendBot,
         cancelBot,
@@ -384,12 +645,12 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         discardCancelledRecording,
         reportTranscription,
         wakeOverdue,
-        syncFromCalendar: () => notBuilt("syncFromCalendar"),
-        syncStale: notBuilt("syncStale"),
-        checkBeforeJoin: () => notBuilt("checkBeforeJoin"),
-        skipMeeting: () => notBuilt("skipMeeting"),
-        setMyBotPolicy: () => notBuilt("setMyBotPolicy"),
-        listMembers: () => notBuilt("listMembers"),
+        syncFromCalendar,
+        syncStale,
+        checkBeforeJoin,
+        skipMeeting,
+        setMyBotPolicy,
+        listMembers,
       };
     }),
   },
