@@ -6,7 +6,6 @@ import type { DateTime, Effect, Option } from "effect";
 import type { DirectoryDiff, MemberRecord } from "./organization.ts";
 
 export interface StoredConnection {
-  readonly tenantId: string;
   readonly connectedAt: DateTime.Utc;
   readonly connectedBy: Option.Option<UserId>;
 }
@@ -41,12 +40,11 @@ export interface OrganizationStoreApi {
     diff: DirectoryDiff,
     at: DateTime.Utc,
   ) => Effect.Effect<{ readonly changed: boolean }>;
-  readonly addBootstrapAdmin: (user: User, at: DateTime.Utc) => Effect.Effect<MemberRecord>;
-  readonly setAdmin: (
-    userId: UserId,
-    admin: boolean,
+  readonly addBootstrapAdmin: (
+    user: User,
     at: DateTime.Utc,
-  ) => Effect.Effect<AdminChangeResult>;
+  ) => Effect.Effect<Option.Option<MemberRecord>>;
+  readonly setAdmin: (userId: UserId, admin: boolean) => Effect.Effect<AdminChangeResult>;
   readonly createConsentRequest: (request: ConsentRequest) => Effect.Effect<void>;
   readonly consumeConsentRequest: (
     stateHash: string,
