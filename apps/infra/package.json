@@ -14,6 +14,11 @@
     "@meeting-assistant/api": "workspace:*",
     "@meeting-assistant/auth": "workspace:*",
     "@meeting-assistant/capability": "workspace:*",
+    "@meeting-assistant/cloudflare": "workspace:*",
+    "@meeting-assistant/core": "workspace:*",
+    "@meeting-assistant/database": "workspace:*",
+    "@meeting-assistant/domain": "workspace:*",
+    "@meeting-assistant/speech-to-text": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"
   }

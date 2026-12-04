@@ -192,6 +192,21 @@ importers:
       '@meeting-assistant/capability':
         specifier: workspace:*
         version: link:../../packages/capability
+      '@meeting-assistant/cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/cloudflare
+      '@meeting-assistant/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@meeting-assistant/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@meeting-assistant/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@meeting-assistant/speech-to-text':
+        specifier: workspace:*
+        version: link:../../packages/speech-to-text
       alchemy:
         specifier: 'catalog:'
         version: 2.0.0-beta.84(@effect/platform-node@4.0.7(effect@4.0.7)(redis@6.3.1))(@effect/vitest@4.0.7(effect@4.0.7)(vitest@5.0.5))(@types/node@26.6.6)(@types/react@19.3.0)(effect@4.0.7)(jiti@2.7.0)(react-devtools-core@6.1.5)(terser@5.51.2)(typescript@7.0.2)(ws@8.22.0)

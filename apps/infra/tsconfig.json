@@ -15,6 +15,21 @@
     },
     {
       "path": "../../packages/capability"
+    },
+    {
+      "path": "../../packages/cloudflare"
+    },
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/database"
+    },
+    {
+      "path": "../../packages/domain"
+    },
+    {
+      "path": "../../packages/speech-to-text"
     }
   ]
 }
