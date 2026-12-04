@@ -5,47 +5,12 @@ import { ApiHandler, AuthLayer } from "@meeting-assistant/api/app";
 import { Auth } from "@meeting-assistant/auth";
 import { layerWorkerLoader } from "@meeting-assistant/capability/code-mode";
 import type { WorkerLoaderBinding } from "@meeting-assistant/capability/code-mode";
-import * as Alchemy from "alchemy";
 import * as Http from "alchemy/Http";
-import { Config, Effect, Layer, Redacted } from "effect";
+import { Config, Effect, Layer } from "effect";
+
+import { Database } from "./database.ts";
 
 const CODE_SANDBOX = "CODE_SANDBOX";
-
-const LOCAL_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/app";
-
-const DatabaseUrl = Config.Redacted("DATABASE_URL");
-
-const originOf = (databaseUrl: Redacted.Redacted<string>) => {
-  const url = new URL(Redacted.value(databaseUrl));
-
-  return {
-    scheme: "postgres" as const,
-    host: url.hostname,
-    port: Number(url.port || "5432"),
-    database: url.pathname.slice(1),
-    user: decodeURIComponent(url.username),
-    password: Redacted.make(decodeURIComponent(url.password)),
-  };
-};
-
-const Database = Effect.gen(function* () {
-  if (yield* Alchemy.ALCHEMY_DEV) {
-    const origin = originOf(
-      yield* DatabaseUrl.pipe(Config.withDefault(Redacted.make(LOCAL_DATABASE_URL))),
-    );
-
-    return yield* Cloudflare.Hyperdrive.Connection("Database", {
-      origin,
-      caching: { disabled: true },
-      dev: { ...origin, sslmode: "disable" },
-    });
-  }
-
-  return yield* Cloudflare.Hyperdrive.Connection("Database", {
-    origin: originOf(yield* DatabaseUrl),
-    caching: { disabled: true },
-  });
-});
 
 const WorkerAuthLayer = Layer.unwrap(
   Effect.map(Database, (connection) => AuthLayer(Auth.layer, CloudflareHyperdrive(connection))),
