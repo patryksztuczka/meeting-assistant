@@ -1,0 +1,6 @@
+*
+!dist/main.mjs
+!dist/package.json
+!entrypoint.sh
+!NOTICE
+!licenses

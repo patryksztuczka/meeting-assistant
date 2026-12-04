@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fake meeting</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        background: #202124;
+        color: #eee;
+      }
+      [data-participant-id] {
+        display: inline-block;
+        width: 200px;
+        height: 120px;
+        margin: 8px;
+        border: 4px solid #444;
+      }
+      .Oaajhc {
+        border-color: #8ab4f8;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <section id="prejoin">
+      <h1>Ready to join?</h1>
+      <input type="text" aria-label="Your name" placeholder="Your name" />
+      <button aria-label="Turn off microphone">Microphone</button>
+      <button aria-label="Turn off camera">Camera</button>
+      <button id="ask">Ask to join</button>
+    </section>
+    <section id="lobby" hidden>
+      <h1>Asking to be let in…</h1>
+      <p>You'll join the call when someone lets you in</p>
+    </section>
+    <section id="call" hidden>
+      <h1 id="title">Fake meeting</h1>
+      <div id="tiles">
+        <div data-participant-id="p0"><span class="notranslate" id="self-name"></span></div>
+        <div data-participant-id="p1"><span class="notranslate">Alice Example</span></div>
+        <div data-participant-id="p2"><span class="notranslate">Bob Example</span></div>
+      </div>
+      <button aria-label="Leave call" id="leave">Leave</button>
+      <button aria-label="People - 3 joined">People 3</button>
+      <button aria-label="Chat with everyone" id="chat-open">Chat</button>
+      <div id="chat" hidden>
+        <textarea aria-label="Send a message"></textarea>
+        <ul id="messages"></ul>
+      </div>
+    </section>
+    <script>
+      const query = new URLSearchParams(location.search);
+      const lobbySeconds = Number(query.get("lobby") || 3);
+      const speakers = [
+        { id: "p1", frequency: 440 },
+        { id: "p2", frequency: 660 },
+      ];
+      const show = (id) => {
+        for (const section of ["prejoin", "lobby", "call"]) {
+          document.getElementById(section).hidden = section !== id;
+        }
+      };
+
+      async function loopback(stream) {
+        const sender = new RTCPeerConnection();
+        const receiver = new RTCPeerConnection();
+        sender.onicecandidate = (event) =>
+          event.candidate && receiver.addIceCandidate(event.candidate);
+        receiver.onicecandidate = (event) =>
+          event.candidate && sender.addIceCandidate(event.candidate);
+        const received = new Promise((resolve) =>
+          receiver.addEventListener("track", (event) =>
+            resolve(event.streams[0] || new MediaStream([event.track])),
+          ),
+        );
+        stream.getTracks().forEach((track) => sender.addTrack(track, stream));
+        await sender.setLocalDescription(await sender.createOffer());
+        await receiver.setRemoteDescription(sender.localDescription);
+        await receiver.setLocalDescription(await receiver.createAnswer());
+        await sender.setRemoteDescription(receiver.localDescription);
+        return received;
+      }
+
+      async function startCall() {
+        const context = new AudioContext({ sampleRate: 48000 });
+        await context.resume();
+        for (const speaker of speakers) {
+          const oscillator = context.createOscillator();
+          oscillator.frequency.value = speaker.frequency;
+          speaker.gain = context.createGain();
+          speaker.gain.gain.value = 0;
+          const destination = context.createMediaStreamDestination();
+          oscillator.connect(speaker.gain).connect(destination);
+          oscillator.start();
+          const audio = document.createElement("audio");
+          audio.autoplay = true;
+          audio.srcObject = await loopback(destination.stream);
+          document.body.appendChild(audio);
+          audio.play().catch((error) => console.error("play failed", error));
+        }
+        const started = Date.now();
+        setInterval(() => {
+          const slot = Math.floor((Date.now() - started) / 4000) % 3;
+          speakers.forEach((speaker, index) => {
+            const speaking = slot === index;
+            speaker.gain.gain.value = speaking ? 0.5 : 0;
+            document
+              .querySelector(`[data-participant-id="${speaker.id}"]`)
+              .classList.toggle("Oaajhc", speaking);
+          });
+        }, 100);
+      }
+
+      document.getElementById("ask").addEventListener("click", () => {
+        document.getElementById("self-name").textContent = document.querySelector(
+          'input[aria-label="Your name"]',
+        ).value;
+        show("lobby");
+        setTimeout(() => {
+          show("call");
+          startCall().catch((error) => console.error("call failed", error));
+        }, lobbySeconds * 1000);
+      });
+      document.getElementById("leave").addEventListener("click", () => {
+        document.body.innerHTML = "<h1>You left the meeting</h1>";
+      });
+      document.getElementById("chat-open").addEventListener("click", () => {
+        document.getElementById("chat").hidden = false;
+      });
+      document.querySelector("#chat textarea").addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        const item = document.createElement("li");
+        item.textContent = event.target.value;
+        document.getElementById("messages").appendChild(item);
+        event.target.value = "";
+      });
+    </script>
+  </body>
+</html>

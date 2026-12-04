@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vp build",
-    "test": "vp test --project unit"
+    "test": "vp test --project unit",
+    "test:integration": "vp build && vp test --project integration"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
