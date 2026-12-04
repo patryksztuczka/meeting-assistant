@@ -5,10 +5,13 @@ You need Node 26.13.0 (`.node-version`), pnpm 11.28.9 and Docker.
 ## Start the stack
 
 ```sh
-pnpm install     # also installs the Git hooks
+pnpm install                                  # also installs the Git hooks
+pnpm --filter @meeting-assistant/bot build    # once, and after every change in apps/bot
 pnpm dev         # Postgres in Docker, migrations, the api Worker via alchemy dev, the web app via vp dev
 pnpm dev:doctor  # in a second terminal: checks the stack and signs in the demo Member demo@example.com
 ```
+
+`alchemy dev` builds the Bot's container image from `apps/bot/dist/`, which only exists after the Bot's build. Without it the api answers every request with 502 and `Failed to build image "alchemy-dev/botsessionobject:..."`, and `pnpm dev:doctor` fails its api checks.
 
 `pnpm dev` prints the URLs. Open the web URL, choose **Sign in as the demo Member** and you land on the home page with the MCP address to give your assistant. The CLI's `db migrate` command applies `packages/database/migrations/` to the local database on every start.
 
@@ -27,11 +30,48 @@ curl -si -X POST "<web URL>/api/auth/dev/sign-in" -H 'content-type: application/
 
 To try Microsoft sign-in itself, register an app in a test tenant and put its values in `.env.local` ([Entra app](entra-app.md)).
 
+## Make the demo user a Member
+
+Signing in makes a User, not a Member. Without Microsoft 365, no Directory sync runs, so nobody is a Member, and sending a Notetaker, choosing a Bot Policy or reading the Organization Policy answers 403 `NotAMemberError`. Name the demo user as the Bootstrap Admin in `.env.local`:
+
+```sh
+BOOTSTRAP_ADMIN_EMAIL=demo@example.com
+```
+
+Restart `pnpm dev`. The demo user's next request that needs a Member makes them a Member and an Admin, and the api logs `Bootstrap Admin recognised` (Organization ADR 0001). This only works while the database has no Admin. Once another email became the Admin there, changing the variable does nothing, and the role stays across restarts because `pnpm db:down` keeps the database's volume. Other emails you sign in with through the Dev sign-in stay Users who are not Members.
+
+```sh
+curl -si -X POST "<web URL>/api/auth/dev/sign-in" -H 'content-type: application/json' \
+  -d '{"email":"demo@example.com","name":"Demo Member"}'    # copy the cookies from Set-Cookie
+curl -si -X POST "<web URL>/api/meetings" -H 'content-type: application/json' -H 'cookie: <cookies>' \
+  -d '{"meetingLink":"https://meet.google.com/abc-defg-hij"}'   # 201 with the Meeting
+```
+
+The Notetaker really starts: a Bot container opens the link. A made-up Google Meet link ends the Bot Session `failed` within seconds, with the page's "You can't join this video call" in its State history.
+
+## Send a Notetaker to the fake meeting
+
+`BOT_FAKE_MEETING_URL` sends every Bot to a test page instead of its Meeting Link, so the whole loop runs on your machine: Bot Session, Recording, the fake speech-to-text and a Transcript. The Bot runs in Docker, so serve the page where the container can reach it:
+
+```sh
+python3 -m http.server 8766 --directory apps/bot/test    # any static server and free port
+```
+
+and in `.env.local`, next to the Bootstrap Admin:
+
+```sh
+BOT_FAKE_MEETING_URL=http://host.docker.internal:8766/fake-meeting.html?end=40
+```
+
+Restart `pnpm dev` and send a Notetaker to any Teams or Google Meet link as the demo user. The page admits the Notetaker after 3 seconds and ends the meeting 40 seconds later (`?lobby=` and `?end=`, [`apps/bot/README.md`](../../apps/bot/README.md)), and the Meeting goes `starting`, `recording`, then `done` with "The Transcript is ready." `docker ps -a --filter name=BotSessionObject-` lists the Bot containers and `docker logs` shows what each did. This was tried with Docker Desktop on macOS, where `host.docker.internal` reaches the host. Elsewhere, use an address of the host that containers can reach.
+
+Remove the variable afterwards, or every Notetaker you send keeps going to the fake page.
+
 ## Environment
 
 [`.env.schema`](../../.env.schema) declares every variable. Put local values in `.env.local`, which Git ignores, and run `pnpm env:check` to validate them.
 
-The Microsoft keys (`MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`) are optional locally. Without them **Sign in with Microsoft** fails and the Dev sign-in still works.
+The Microsoft keys (`MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`) are optional locally. Without them **Sign in with Microsoft** fails, the Dev sign-in still works, and the api logs `Microsoft 365 is not configured; calendars and the directory stay unread`.
 
 ## Before you push
 
