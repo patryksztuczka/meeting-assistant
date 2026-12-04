@@ -44,7 +44,6 @@ const effectRules = {
         "apps/infra/src/worker.ts",
         "apps/cli/src/main.ts",
         "apps/cli/src/commands/*.ts",
-        "apps/desktop/src/main.ts",
       ],
     },
   ],
@@ -73,12 +72,7 @@ const effectRules = {
   "@meeting-assistant/effect/run-only-in-entry-points": [
     "error",
     {
-      allow: [
-        "apps/api/src/server.ts",
-        "apps/cli/src/main.ts",
-        "apps/desktop/src/main.ts",
-        "**/vitest.global-setup.ts",
-      ],
+      allow: ["apps/api/src/server.ts", "apps/cli/src/main.ts", "**/vitest.global-setup.ts"],
     },
   ],
   "@meeting-assistant/effect/service-explicit-shape": "error",
@@ -202,14 +196,13 @@ const lint = {
       },
     },
     {
-      files: ["apps/api/**", "apps/cli/**", "apps/desktop/**", "apps/infra/**", "packages/**"],
+      files: ["apps/api/**", "apps/cli/**", "apps/infra/**", "packages/**"],
       rules: effectRules,
     },
     {
       files: [
         "apps/api/**",
         "apps/cli/**",
-        "apps/desktop/**",
         "apps/infra/**",
         "packages/auth/**",
         "packages/database/**",
