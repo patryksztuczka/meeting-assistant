@@ -15,7 +15,7 @@ export const defaultOrganizationPolicy = new OrganizationPolicy({
   lobbyTimeoutMinutes: 30,
   aloneLimitMinutes: 2,
   recordLimitMinutes: 240,
-  retentionDays: 365,
+  retentionDays: 90,
 });
 
 export const changePolicy = (
