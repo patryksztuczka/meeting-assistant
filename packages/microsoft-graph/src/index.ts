@@ -21,4 +21,6 @@ export { GraphNotificationError } from "./graph.errors.ts";
 
 export { MicrosoftApp, notificationOriginOf } from "./microsoft-app.ts";
 
+export { MicrosoftNotConfigured } from "./microsoft-not-configured.ts";
+
 export type { MicrosoftAppApi } from "./microsoft-app.ts";

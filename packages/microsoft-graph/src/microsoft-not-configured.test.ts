@@ -3,7 +3,7 @@ import { CalendarSubscriptions } from "@meeting-assistant/core/calendar";
 import { MicrosoftTenant } from "@meeting-assistant/core/organization";
 import { Effect, Option } from "effect";
 
-import { layerMicrosoftNotConfigured } from "./microsoft.layer.ts";
+import { MicrosoftNotConfigured } from "./microsoft-not-configured.ts";
 
 describe("Microsoft 365 when it is not configured", () => {
   it.effect(
@@ -22,7 +22,7 @@ describe("Microsoft 365 when it is not configured", () => {
           "http://localhost:5173/admin-consent?result=not_configured",
         );
       }).pipe(
-        Effect.provide(layerMicrosoftNotConfigured(Option.some(new URL("http://localhost:5173")))),
+        Effect.provide(MicrosoftNotConfigured.layer(Option.some(new URL("http://localhost:5173")))),
       ),
   );
 });
