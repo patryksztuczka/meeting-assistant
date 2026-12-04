@@ -1,4 +1,3 @@
-import { m } from "../paraglide/messages.js";
 import { Wordmark } from "../shared/brand/wordmark.tsx";
 import { ErrorScreen } from "./error-screen.tsx";
 
@@ -13,8 +12,12 @@ export const AppErrorPage = ({ notFound = false }: { readonly notFound?: boolean
     </header>
     <main className="flex-1">
       <ErrorScreen
-        title={notFound ? m.not_found_title() : m.error_title()}
-        description={notFound ? m.not_found_body() : m.error_body()}
+        title={notFound ? "Page not found" : "Something went wrong"}
+        description={
+          notFound
+            ? "This page does not exist, or it moved somewhere else."
+            : "Something broke on our side. Reload the page and try again."
+        }
         reload={!notFound}
       />
     </main>

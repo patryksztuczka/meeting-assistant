@@ -4,7 +4,6 @@ import { Button } from "@meeting-assistant/ui/components/button";
 import { Input } from "@meeting-assistant/ui/components/input";
 import { useForm, useFormState } from "react-hook-form";
 
-import { m } from "../../../paraglide/messages.js";
 import { NewTodoForm as NewTodoFormSchema } from "./new-todo-form.schema.ts";
 import type { NewTodoFormValues } from "./new-todo-form.schema.ts";
 
@@ -31,18 +30,18 @@ export const NewTodoForm = ({
     >
       <div className="flex gap-2">
         <Input
-          aria-label={m.todos_new_placeholder()}
+          aria-label="What needs doing?"
           aria-invalid={titleError === undefined ? undefined : true}
-          placeholder={m.todos_new_placeholder()}
+          placeholder="What needs doing?"
           {...form.register("title")}
         />
         <Button type="submit" disabled={isSubmitting}>
-          {m.todos_add()}
+          Add
         </Button>
       </div>
       {titleError === undefined ? undefined : (
         <p role="alert" className="text-sm text-destructive">
-          {m.todos_title_invalid()}
+          A todo needs a title of 1 to 200 characters.
         </p>
       )}
     </form>

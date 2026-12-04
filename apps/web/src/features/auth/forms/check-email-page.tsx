@@ -1,6 +1,5 @@
 import { Link, useSearchParams } from "react-router";
 
-import { m } from "../../../paraglide/messages.js";
 import { AuthPage } from "../components/auth-page.tsx";
 import { ResendVerification } from "./resend-verification.tsx";
 
@@ -10,15 +9,19 @@ export const CheckEmailPage = () => {
 
   return (
     <AuthPage
-      title={m.auth_check_email_title()}
+      title="Check your inbox"
       description={
-        email === "" ? m.auth_check_email_body_unknown() : m.auth_check_email_body({ email })
+        email === ""
+          ? "We sent you a link. Open it to confirm your email and finish signing up."
+          : `We sent a link to ${email}. Open it to confirm your email and finish signing up.`
       }
     >
-      <p className="text-sm text-muted-foreground">{m.auth_check_email_hint()}</p>
+      <p className="text-sm text-muted-foreground">
+        Nothing there? Check the spam folder or send the link again.
+      </p>
       {email === "" ? undefined : <ResendVerification email={email} />}
       <Link to="/sign-in" className="text-sm underline underline-offset-4">
-        {m.auth_back_to_sign_in()}
+        Back to sign in
       </Link>
     </AuthPage>
   );

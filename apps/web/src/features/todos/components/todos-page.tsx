@@ -5,10 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@meeting-assistant/ui/
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
-import { m } from "../../../paraglide/messages.js";
 import { NewTodoForm } from "../forms/new-todo-form.tsx";
 import { failureMessage } from "./todo-failure.ts";
 import { TodoItem } from "./todo-item.tsx";
+
+const remainingLabel = (count: number) => `${count} ${count === 1 ? "todo" : "todos"} left`;
 
 export const TodosPage = () => {
   const list = useAtomValue(todos);
@@ -21,7 +22,7 @@ export const TodosPage = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{m.todos_title()}</CardTitle>
+        <CardTitle>Todos</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4" aria-busy={list.waiting}>
         <NewTodoForm onCreate={async (input) => Exit.isSuccess(await create(input))} />
@@ -34,14 +35,16 @@ export const TodosPage = () => {
           <div role="alert" className="flex items-center justify-between gap-3 text-sm">
             <span className="text-destructive">{listFailure}</span>
             <Button variant="outline" size="sm" onClick={refresh}>
-              {m.todos_retry()}
+              Try again
             </Button>
           </div>
         )}
         {items === undefined ? undefined : (
           <>
             {items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{m.todos_empty()}</p>
+              <p className="text-sm text-muted-foreground">
+                Nothing to do. Add your first todo above.
+              </p>
             ) : (
               <ul className="divide-y">
                 {items.map((todo) => (
@@ -50,7 +53,7 @@ export const TodosPage = () => {
               </ul>
             )}
             <p className="text-sm text-muted-foreground">
-              {m.todos_remaining({ count: items.filter((todo) => !todo.completed).length })}
+              {remainingLabel(items.filter((todo) => !todo.completed).length)}
             </p>
           </>
         )}

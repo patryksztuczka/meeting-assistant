@@ -2,7 +2,6 @@ import type { SocialProvider } from "@meeting-assistant/domain/identity/sign-in-
 import { Button } from "@meeting-assistant/ui/components/button";
 import { useState } from "react";
 
-import { m } from "../../../paraglide/messages.js";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
 import { useSocialProviders } from "../api/sign-in-methods.ts";
 import { absoluteUrl } from "../redirect-to.ts";
@@ -55,7 +54,7 @@ export const SocialButtons = ({ redirectTo }: { readonly redirectTo: string }) =
   const continueWith = async (provider: SocialProvider) => {
     const result = await gateway.signInSocial(provider, absoluteUrl(redirectTo));
 
-    if (!result.ok) setFailure(m.auth_failed({ reason: result.message }));
+    if (!result.ok) setFailure(`That did not work: ${result.message}`);
     else if (result.url !== undefined) gateway.followRedirect(result.url);
   };
 
@@ -74,13 +73,13 @@ export const SocialButtons = ({ redirectTo }: { readonly redirectTo: string }) =
               onClick={() => continueWith(provider)}
             >
               <Mark />
-              {m.auth_continue_with({ provider: PROVIDER_NAMES[provider] })}
+              {`Continue with ${PROVIDER_NAMES[provider]}`}
             </Button>
           );
         })}
       </div>
       {failure === undefined ? undefined : <Notice tone="error">{failure}</Notice>}
-      <Divider label={m.auth_or()} />
+      <Divider label="or" />
     </div>
   );
 };

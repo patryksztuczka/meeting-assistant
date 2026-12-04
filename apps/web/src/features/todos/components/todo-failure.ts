@@ -3,8 +3,6 @@ import type { TodoNotFoundError } from "@meeting-assistant/domain/todos/todo.err
 import { Match } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
-import { m } from "../../../paraglide/messages.js";
-
 export const failureMessage = <A>(
   result: AsyncResult.AsyncResult<A, TodosClientError | TodoNotFoundError>,
 ): string | undefined =>
@@ -14,8 +12,8 @@ export const failureMessage = <A>(
     onError: (error) =>
       Match.valueTags(error, {
         UnauthorizedError: () => undefined,
-        TodosUnavailableError: ({ reason }) => m.todos_failed({ reason }),
-        TodoNotFoundError: () => m.todos_not_found(),
+        TodosUnavailableError: ({ reason }) => `Could not reach the API: ${reason}`,
+        TodoNotFoundError: () => "This todo no longer exists.",
       }),
-    onDefect: (defect) => m.todos_failed({ reason: String(defect) }),
+    onDefect: (defect) => `Could not reach the API: ${String(defect)}`,
   });

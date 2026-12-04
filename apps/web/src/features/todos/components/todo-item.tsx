@@ -6,7 +6,6 @@ import { Checkbox } from "@meeting-assistant/ui/components/checkbox";
 import { Label } from "@meeting-assistant/ui/components/label";
 import { Trash2Icon } from "lucide-react";
 
-import { m } from "../../../paraglide/messages.js";
 import { failureMessage } from "./todo-failure.ts";
 
 export const TodoItem = ({ todo }: { readonly todo: Todo }) => {
@@ -29,12 +28,7 @@ export const TodoItem = ({ todo }: { readonly todo: Todo }) => {
         >
           {todo.title}
         </Label>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={m.todos_remove()}
-          onClick={() => remove(undefined)}
-        >
+        <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => remove(undefined)}>
           <Trash2Icon />
         </Button>
       </div>

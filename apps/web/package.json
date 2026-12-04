@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prepare": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --emit-ts-declarations",
     "dev": "vp dev",
     "build": "vp build",
     "preview": "vp preview",
@@ -28,7 +27,6 @@
   },
   "devDependencies": {
     "@babel/core": "7.29.7",
-    "@inlang/paraglide-js": "2.29.3",
     "@rolldown/plugin-babel": "0.2.4",
     "@tailwindcss/vite": "4.3.3",
     "@testing-library/jest-dom": "7.0.1",

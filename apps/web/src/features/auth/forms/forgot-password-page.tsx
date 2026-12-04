@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { m } from "../../../paraglide/messages.js";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
 import { AuthPage, Notice } from "../components/auth-page.tsx";
 import { absoluteUrl } from "../redirect-to.ts";
@@ -12,20 +11,23 @@ export const ForgotPasswordPage = () => {
   const [sentTo, setSentTo] = useState<string | undefined>(undefined);
 
   return (
-    <AuthPage title={m.auth_forgot_title()} description={m.auth_forgot_description()}>
+    <AuthPage
+      title="Reset your password"
+      description="Enter the email you signed up with and we will send you a link to choose a new password."
+    >
       {sentTo === undefined ? (
         <EmailOnlyForm
-          submitLabel={m.auth_forgot_submit()}
+          submitLabel="Send the link"
           onSubmit={async ({ email }) => {
             await gateway.requestPasswordReset(email, absoluteUrl("/reset-password"));
             setSentTo(email);
           }}
         />
       ) : (
-        <Notice>{m.auth_forgot_sent({ email: sentTo })}</Notice>
+        <Notice>{`If an account exists for ${sentTo}, a link to reset the password is on its way.`}</Notice>
       )}
       <Link to="/sign-in" className="text-sm underline underline-offset-4">
-        {m.auth_back_to_sign_in()}
+        Back to sign in
       </Link>
     </AuthPage>
   );

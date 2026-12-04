@@ -2,7 +2,6 @@ import { Button } from "@meeting-assistant/ui/components/button";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { m } from "../../../paraglide/messages.js";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
 import { AuthPage, Notice, PRIMARY_ACTION } from "../components/auth-page.tsx";
 import { absoluteUrl, safeRedirectTo } from "../redirect-to.ts";
@@ -15,31 +14,32 @@ export const EmailVerifiedPage = () => {
 
   if (searchParams.get("error") === null) {
     return (
-      <AuthPage title={m.auth_email_verified_title()} description={m.auth_email_verified_body()}>
+      <AuthPage title="Your email is confirmed" description="Thanks. Your account is ready.">
         <Button asChild className={PRIMARY_ACTION}>
-          <Link to={safeRedirectTo(searchParams.get("redirectTo"))}>
-            {m.auth_email_verified_continue()}
-          </Link>
+          <Link to={safeRedirectTo(searchParams.get("redirectTo"))}>Continue</Link>
         </Button>
       </AuthPage>
     );
   }
 
   return (
-    <AuthPage title={m.auth_verify_failed_title()} description={m.auth_verify_failed_body()}>
+    <AuthPage
+      title="That link did not work"
+      description="It expired or was already used. Enter your email and we will send a new one."
+    >
       {sentTo === undefined ? (
         <EmailOnlyForm
-          submitLabel={m.auth_resend()}
+          submitLabel="Send the link again"
           onSubmit={async ({ email }) => {
             await gateway.sendVerificationEmail(email, absoluteUrl("/email-verified"));
             setSentTo(email);
           }}
         />
       ) : (
-        <Notice>{m.auth_check_email_body({ email: sentTo })}</Notice>
+        <Notice>{`We sent a link to ${sentTo}. Open it to confirm your email and finish signing up.`}</Notice>
       )}
       <Link to="/sign-in" className="text-sm underline underline-offset-4">
-        {m.auth_back_to_sign_in()}
+        Back to sign in
       </Link>
     </AuthPage>
   );

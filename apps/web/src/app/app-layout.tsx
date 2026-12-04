@@ -2,7 +2,6 @@ import { Button } from "@meeting-assistant/ui/components/button";
 import { Link, Outlet, useNavigate } from "react-router";
 
 import { authClient } from "../features/auth/index.ts";
-import { m } from "../paraglide/messages.js";
 import { REPOSITORY_URL } from "../shared/brand/links.ts";
 import { Wordmark } from "../shared/brand/wordmark.tsx";
 
@@ -30,15 +29,15 @@ export const AppLayout = () => {
             href={REPOSITORY_URL}
             className="text-[15px] font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
-            {m.nav_github()}
+            GitHub
           </a>
           {session.data === null ? (
             <Button asChild variant="outline" className={NAV_BUTTON}>
-              <Link to="/sign-in">{m.nav_sign_in()}</Link>
+              <Link to="/sign-in">Sign in</Link>
             </Button>
           ) : (
             <Button variant="outline" className={NAV_BUTTON} onClick={signOut}>
-              {m.nav_sign_out()}
+              Sign out
             </Button>
           )}
         </nav>

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useForm, useFormState } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
 
-import { m } from "../../../paraglide/messages.js";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
 import { AuthPage, Notice, PRIMARY_ACTION } from "../components/auth-page.tsx";
 import { ResetPasswordForm } from "./auth-form.schema.ts";
@@ -12,9 +11,12 @@ import type { ResetPasswordFormValues, ResetPasswordInput } from "./auth-form.sc
 import { FormField } from "./form-field.tsx";
 
 const ExpiredLink = () => (
-  <AuthPage title={m.auth_reset_invalid_title()} description={m.auth_reset_invalid_body()}>
+  <AuthPage
+    title="This link expired"
+    description="Reset links work for one hour and only once. Ask for a new one."
+  >
     <Button asChild className={PRIMARY_ACTION}>
-      <Link to="/forgot-password">{m.auth_reset_request_new()}</Link>
+      <Link to="/forgot-password">Ask for a new link</Link>
     </Button>
   </AuthPage>
 );
@@ -40,38 +42,38 @@ const NewPasswordForm = ({ token }: { readonly token: string }) => {
 
   if (done) {
     return (
-      <AuthPage title={m.auth_reset_done_title()} description={m.auth_reset_done_body()}>
+      <AuthPage title="Password changed" description="Sign in with your new password.">
         <Button asChild className={PRIMARY_ACTION}>
-          <Link to="/sign-in">{m.auth_sign_in_submit()}</Link>
+          <Link to="/sign-in">Sign in</Link>
         </Button>
       </AuthPage>
     );
   }
 
   return (
-    <AuthPage title={m.auth_reset_title()} description={m.auth_reset_description()}>
+    <AuthPage title="Choose a new password" description="Use at least 8 characters.">
       <form noValidate className="flex flex-col gap-5" onSubmit={onSubmit}>
         <FormField
           id="password"
           type="password"
           autoComplete="new-password"
-          label={m.auth_password()}
-          error={errors.password === undefined ? undefined : m.auth_password_invalid()}
+          label="Password"
+          error={errors.password === undefined ? undefined : "Use at least 8 characters."}
           {...form.register("password")}
         />
         <FormField
           id="confirm"
           type="password"
           autoComplete="new-password"
-          label={m.auth_password_confirm()}
-          error={errors.confirm === undefined ? undefined : m.auth_password_mismatch()}
+          label="Repeat the password"
+          error={errors.confirm === undefined ? undefined : "The passwords do not match."}
           {...form.register("confirm")}
         />
         {failure === undefined ? undefined : (
-          <Notice tone="error">{m.auth_failed({ reason: failure })}</Notice>
+          <Notice tone="error">{`That did not work: ${failure}`}</Notice>
         )}
         <Button type="submit" className={PRIMARY_ACTION} disabled={isSubmitting}>
-          {m.auth_reset_submit()}
+          Save the new password
         </Button>
       </form>
     </AuthPage>

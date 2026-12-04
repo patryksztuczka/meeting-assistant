@@ -7,24 +7,25 @@ import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
-import { m } from "../../../paraglide/messages.js";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
 import { AuthPage, Notice, PRIMARY_ACTION, SECONDARY_ACTION } from "../components/auth-page.tsx";
 import { isMcpRequestExpired, mcpClientRequest } from "../mcp-client-request.ts";
 import type { McpClientRequest } from "../mcp-client-request.ts";
 
-const SCOPE_LABELS = new Map<string, () => string>([
-  ["openid", m.auth_consent_scope_openid],
-  ["profile", m.auth_consent_scope_profile],
-  ["email", m.auth_consent_scope_email],
-  ["offline_access", m.auth_consent_scope_offline_access],
+const SCOPE_LABELS = new Map<string, string>([
+  ["openid", "Confirm who you are"],
+  ["profile", "See your name and profile picture"],
+  ["email", "See your email address"],
+  ["offline_access", "Keep access when you are not using it"],
 ]);
 
-const scopeLabel = (scope: string) =>
-  SCOPE_LABELS.get(scope)?.() ?? m.auth_consent_scope_other({ scope });
+const scopeLabel = (scope: string) => SCOPE_LABELS.get(scope) ?? `Use the “${scope}” permission`;
 
 const InvalidRequest = () => (
-  <AuthPage title={m.auth_consent_invalid_title()} description={m.auth_consent_invalid_body()} />
+  <AuthPage
+    title="This request is no longer valid"
+    description="It expired or was already used. Start the connection again from the app that sent you here."
+  />
 );
 
 type Decision =
@@ -61,8 +62,8 @@ const ConsentForm = ({
 
   return (
     <AuthPage
-      title={m.auth_consent_title({ client })}
-      description={m.auth_consent_description({ client })}
+      title={`Connect ${client}`}
+      description={`${client} is asking to act for you. If you allow it, it can:`}
     >
       <ul className="flex flex-col gap-3 rounded-[10px] bg-muted px-4 py-4 text-[15px]">
         {request.scopes.map((scope) => (
@@ -74,11 +75,11 @@ const ConsentForm = ({
       </ul>
       {request.returnsTo === undefined ? undefined : (
         <p className="text-sm text-muted-foreground">
-          {m.auth_consent_returns_to({ host: request.returnsTo })}
+          {`Either way, you go back to ${request.returnsTo}.`}
         </p>
       )}
       {decision.kind === "failed" ? (
-        <Notice tone="error">{m.auth_failed({ reason: decision.reason })}</Notice>
+        <Notice tone="error">{`That did not work: ${decision.reason}`}</Notice>
       ) : undefined}
       <div className="flex flex-col gap-3">
         <Button
@@ -87,7 +88,7 @@ const ConsentForm = ({
           disabled={decision.kind === "sending"}
           onClick={() => answer(true)}
         >
-          {m.auth_consent_allow()}
+          Allow
         </Button>
         <Button
           type="button"
@@ -96,7 +97,7 @@ const ConsentForm = ({
           disabled={decision.kind === "sending"}
           onClick={() => answer(false)}
         >
-          {m.auth_consent_deny()}
+          Deny
         </Button>
       </div>
     </AuthPage>
@@ -110,10 +111,10 @@ const ProfileUnavailable = ({
   readonly reason: string;
   readonly onRetry: () => void;
 }) => (
-  <AuthPage title={m.auth_consent_unavailable_title()}>
-    <Notice tone="error">{m.auth_failed({ reason })}</Notice>
+  <AuthPage title="We could not load this request">
+    <Notice tone="error">{`That did not work: ${reason}`}</Notice>
     <Button type="button" variant="outline" className={SECONDARY_ACTION} onClick={onRetry}>
-      {m.auth_consent_retry()}
+      Try again
     </Button>
   </AuthPage>
 );

@@ -1,4 +1,3 @@
-import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
@@ -9,17 +8,7 @@ const WEB_PORT = Number(process.env["DEV_WEB_PORT"] ?? "5173");
 const LOCAL_API = `http://localhost:${process.env["DEV_API_PORT"] ?? "1337"}`;
 
 export default defineConfig({
-  plugins: [
-    paraglideVitePlugin({
-      project: "./project.inlang",
-      outdir: "./src/paraglide",
-      strategy: ["baseLocale"],
-      emitTsDeclarations: true,
-    }),
-    react(),
-    babel({ presets: [reactCompilerPreset()] }),
-    tailwindcss(),
-  ],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
   server: {
     port: WEB_PORT,
     strictPort: true,

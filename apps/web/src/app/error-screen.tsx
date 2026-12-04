@@ -1,7 +1,5 @@
 import { Button } from "@meeting-assistant/ui/components/button";
 
-import { m } from "../paraglide/messages.js";
-
 interface ErrorScreenProps {
   readonly title: string;
   readonly description: string;
@@ -26,7 +24,7 @@ export const ErrorScreen = ({ title, description, reload = false }: ErrorScreenP
           className="h-11 rounded-[10px] px-[22px] text-[15px] font-semibold"
           onClick={() => globalThis.location.reload()}
         >
-          {m.error_reload()}
+          Reload page
         </Button>
       ) : undefined}
       <Button
@@ -34,7 +32,7 @@ export const ErrorScreen = ({ title, description, reload = false }: ErrorScreenP
         variant={reload ? "outline" : "default"}
         className="h-11 rounded-[10px] border-[1.5px] border-foreground px-[22px] text-[15px] font-semibold"
       >
-        <a href="/">{m.nav_home()}</a>
+        <a href="/">Back to home</a>
       </Button>
     </div>
   </section>

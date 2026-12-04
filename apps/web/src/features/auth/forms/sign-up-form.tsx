@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useForm, useFormState } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
-import { m } from "../../../paraglide/messages.js";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
 import { AuthPage, Notice, PRIMARY_ACTION } from "../components/auth-page.tsx";
 import { SocialButtons } from "../components/social-buttons.tsx";
@@ -45,44 +44,47 @@ export const SignUpPage = () => {
   });
 
   return (
-    <AuthPage title={m.auth_sign_up_title()} description={m.auth_sign_up_description()}>
+    <AuthPage
+      title="Create an account"
+      description="Pick a name, an email and a password of at least 8 characters. We will send you a link to confirm the email."
+    >
       <SocialButtons redirectTo={redirectTo} />
       <form noValidate className="flex flex-col gap-5" onSubmit={onSubmit}>
         <FormField
           id="name"
           autoComplete="name"
-          label={m.auth_name()}
-          error={errors.name === undefined ? undefined : m.auth_name_invalid()}
+          label="Name"
+          error={errors.name === undefined ? undefined : "Enter your name."}
           {...form.register("name")}
         />
         <FormField
           id="email"
           type="email"
           autoComplete="email"
-          label={m.auth_email()}
-          error={errors.email === undefined ? undefined : m.auth_email_invalid()}
+          label="Email"
+          error={errors.email === undefined ? undefined : "Enter a valid email address."}
           {...form.register("email")}
         />
         <FormField
           id="password"
           type="password"
           autoComplete="new-password"
-          label={m.auth_password()}
-          error={errors.password === undefined ? undefined : m.auth_password_invalid()}
+          label="Password"
+          error={errors.password === undefined ? undefined : "Use at least 8 characters."}
           {...form.register("password")}
         />
         {failure === undefined ? undefined : (
-          <Notice tone="error">{m.auth_failed({ reason: failure })}</Notice>
+          <Notice tone="error">{`That did not work: ${failure}`}</Notice>
         )}
         <Button type="submit" className={PRIMARY_ACTION} disabled={isSubmitting}>
-          {m.auth_sign_up_submit()}
+          Create account
         </Button>
       </form>
       <Link
         to={`/sign-in?redirectTo=${encodeURIComponent(redirectTo)}`}
         className="text-center text-sm underline underline-offset-4"
       >
-        {m.auth_to_sign_in()}
+        Already have an account? Sign in
       </Link>
     </AuthPage>
   );

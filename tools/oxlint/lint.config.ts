@@ -209,7 +209,6 @@ const lint = {
     "**/node_modules/**",
     "**/coverage/**",
     "tools/oxlint/anti-slop/**",
-    "apps/web/src/paraglide/**",
     ".agents/**",
     ".claude/**",
     ".scratch/**",

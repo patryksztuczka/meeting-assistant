@@ -1,7 +1,6 @@
 import { Button } from "@meeting-assistant/ui/components/button";
 import { useState } from "react";
 
-import { m } from "../../../paraglide/messages.js";
 import { useAuthGateway } from "../api/auth-gateway-context.tsx";
 import { Notice } from "../components/auth-page.tsx";
 import { absoluteUrl } from "../redirect-to.ts";
@@ -24,11 +23,13 @@ export const ResendVerification = ({ email }: { readonly email: string }) => {
     }
   };
 
-  if (state === "sent") return <Notice>{m.auth_resent()}</Notice>;
+  if (state === "sent") return <Notice>Sent. Check your inbox.</Notice>;
 
   return (
     <div className="flex flex-col gap-3">
-      {state === "failed" ? <Notice tone="error">{m.auth_failed({ reason })}</Notice> : undefined}
+      {state === "failed" ? (
+        <Notice tone="error">{`That did not work: ${reason}`}</Notice>
+      ) : undefined}
       <Button
         type="button"
         variant="link"
@@ -36,7 +37,7 @@ export const ResendVerification = ({ email }: { readonly email: string }) => {
         disabled={state === "sending"}
         onClick={resend}
       >
-        {m.auth_resend()}
+        Send the link again
       </Button>
     </div>
   );
