@@ -54,6 +54,7 @@
     <script>
       const query = new URLSearchParams(location.search);
       const lobbySeconds = Number(query.get("lobby") || 3);
+      const endSeconds = query.has("end") ? Number(query.get("end")) : undefined;
       const speakers = [
         { id: "p1", frequency: 440 },
         { id: "p2", frequency: 660 },
@@ -102,7 +103,7 @@
           audio.play().catch((error) => console.error("play failed", error));
         }
         const started = Date.now();
-        setInterval(() => {
+        const turns = setInterval(() => {
           const slot = Math.floor((Date.now() - started) / 4000) % 3;
           speakers.forEach((speaker, index) => {
             const speaking = slot === index;
@@ -112,6 +113,13 @@
               .classList.toggle("Oaajhc", speaking);
           });
         }, 100);
+        if (endSeconds !== undefined) {
+          setTimeout(() => {
+            clearInterval(turns);
+            context.close();
+            document.body.innerHTML = "<h1>The meeting has ended</h1>";
+          }, endSeconds * 1000);
+        }
       }
 
       document.getElementById("ask").addEventListener("click", () => {

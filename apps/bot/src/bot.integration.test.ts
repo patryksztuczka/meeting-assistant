@@ -31,6 +31,8 @@ const REFUSED_FIRST_REQUESTS = 2;
 
 const AUDIBLE_DB = -40;
 
+const MEETING_ENDS_AFTER_SECONDS = 15;
+
 const ReceiverEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("listening"), port: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("refused"), url: Schema.String }),
@@ -157,63 +159,71 @@ const measureVolumes = (out: string) =>
     }));
   });
 
+const runBot = (fakeMeetingUrl: string) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const out = yield* fs.makeTempDirectoryScoped({ prefix: "bot-it-" });
+    const receiver = yield* startReceiver(out);
+    const { port } = yield* receiver.waitFor(isKind("listening"));
+    const name = `meeting-assistant-bot-it-${yield* Random.nextIntBetween(1000, 9999)}`;
+    const now = yield* DateTime.now;
+    const later = (minutes: number) => DateTime.formatIso(DateTime.add(now, { minutes }));
+
+    yield* Effect.addFinalizer(() =>
+      spawner.exitCode(ChildProcess.make("docker", ["rm", "--force", name])).pipe(Effect.ignore),
+    );
+
+    const bot = yield* spawner.spawn(
+      ChildProcess.make(
+        "docker",
+        [
+          "run",
+          "--rm",
+          "--name",
+          name,
+          "--add-host=host.docker.internal:host-gateway",
+          "--volume",
+          `${path.join(yield* botDirectory, "test")}:/fake:ro`,
+          "--env",
+          `BOT_FAKE_MEETING_URL=${fakeMeetingUrl}`,
+          "--env",
+          "BOT_PROTOCOL=1",
+          "--env",
+          `BOT_SESSION_ID=${BOT_SESSION_ID}`,
+          "--env",
+          "BOT_ATTEMPT=1",
+          "--env",
+          "MEETING_LINK=https://meet.google.com/abc-defg-hij",
+          "--env",
+          "NOTETAKER_NAME=Test Notetaker",
+          "--env",
+          "CHAT_MESSAGE=Recording a transcript for Alice Example",
+          "--env",
+          `LOBBY_DEADLINE=${later(10)}`,
+          "--env",
+          "ALONE_LIMIT_SECONDS=120",
+          "--env",
+          `RECORD_UNTIL=${later(60)}`,
+          "--env",
+          `CHUNK_SECONDS=${CHUNK_SECONDS}`,
+          "--env",
+          `REPORT_ORIGIN=http://host.docker.internal:${port}`,
+          IMAGE,
+        ],
+        { stdout: "inherit", stderr: "inherit" },
+      ),
+    );
+
+    return { bot, name, out, receiver };
+  });
+
 layer(ImageBuilt, { excludeTestServices: true })("the Bot image in the fake meeting", (it) => {
   it.effect("joins, records, reports and leaves on SIGTERM", () =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const out = yield* fs.makeTempDirectoryScoped({ prefix: "bot-it-" });
-      const receiver = yield* startReceiver(out);
-      const { port } = yield* receiver.waitFor(isKind("listening"));
-      const name = `meeting-assistant-bot-it-${yield* Random.nextIntBetween(1000, 9999)}`;
-      const now = yield* DateTime.now;
-      const later = (minutes: number) => DateTime.formatIso(DateTime.add(now, { minutes }));
-
-      yield* Effect.addFinalizer(() =>
-        spawner.exitCode(ChildProcess.make("docker", ["rm", "--force", name])).pipe(Effect.ignore),
-      );
-
-      const bot = yield* spawner.spawn(
-        ChildProcess.make(
-          "docker",
-          [
-            "run",
-            "--rm",
-            "--name",
-            name,
-            "--add-host=host.docker.internal:host-gateway",
-            "--volume",
-            `${path.join(yield* botDirectory, "test")}:/fake:ro`,
-            "--env",
-            "BOT_FAKE_MEETING_URL=file:///fake/fake-meeting.html",
-            "--env",
-            "BOT_PROTOCOL=1",
-            "--env",
-            `BOT_SESSION_ID=${BOT_SESSION_ID}`,
-            "--env",
-            "BOT_ATTEMPT=1",
-            "--env",
-            "MEETING_LINK=https://meet.google.com/abc-defg-hij",
-            "--env",
-            "NOTETAKER_NAME=Test Notetaker",
-            "--env",
-            "CHAT_MESSAGE=Recording a transcript for Alice Example",
-            "--env",
-            `LOBBY_DEADLINE=${later(10)}`,
-            "--env",
-            "ALONE_LIMIT_SECONDS=120",
-            "--env",
-            `RECORD_UNTIL=${later(60)}`,
-            "--env",
-            `CHUNK_SECONDS=${CHUNK_SECONDS}`,
-            "--env",
-            `REPORT_ORIGIN=http://host.docker.internal:${port}`,
-            IMAGE,
-          ],
-          { stdout: "inherit", stderr: "inherit" },
-        ),
-      );
+      const { bot, name, out, receiver } = yield* runBot("file:///fake/fake-meeting.html");
 
       yield* receiver.waitFor(isChunk(1));
 
@@ -276,6 +286,23 @@ layer(ImageBuilt, { excludeTestServices: true })("the Bot image in the fake meet
         volumes.some(({ db }) => db > AUDIBLE_DB),
         `an Audio Chunk above ${AUDIBLE_DB} dB, got ${JSON.stringify(volumes)}`,
       );
+    }),
+  );
+
+  it.effect("leaves on its own when the meeting ends", () =>
+    Effect.gen(function* () {
+      const { bot, receiver } = yield* runBot(
+        `file:///fake/fake-meeting.html?end=${MEETING_ENDS_AFTER_SECONDS}`,
+      );
+
+      assert.strictEqual(
+        yield* bot.exitCode,
+        0,
+        "the Bot did not exit cleanly after the meeting ended",
+      );
+
+      const left = yield* receiver.waitFor(isLeft);
+      assert.deepStrictEqual(left.report, BotReport.cases.Left.make({ reason: "meeting_ended" }));
     }),
   );
 });
