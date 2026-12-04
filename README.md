@@ -2,7 +2,7 @@
 
 An open-source meeting notetaker for one organization. A bot joins the Microsoft Teams and Google Meet meetings in members' Microsoft 365 calendars, records the audio, and the transcripts are served through MCP. You ask your AI assistant for a transcript ("save today's daily as `daily.md`") instead of clicking through a web app. The web app only hosts the sign-in and consent screens. It runs on Cloudflare.
 
-It is early. Today it has sign-in, the MCP server with OAuth and code mode, and the template's todos example, which stays until the Meetings context replaces it. The plan is in the [roadmap, issue #1](https://github.com/patryksztuczka/meeting-assistant/issues/1).
+It is early. Today it has sign-in with Microsoft, the Microsoft 365 connection and calendar sync, Notetakers that record Teams and Google Meet meetings, Transcripts with Search, and the MCP server with OAuth and code mode that serves them. The plan is in the [roadmap, issue #1](https://github.com/patryksztuczka/meeting-assistant/issues/1).
 
 ## Stack
 
@@ -49,4 +49,4 @@ meeting-assistant started from [boberstack](https://github.com/patryksztuczka/bo
 
 This project started from the template at https://github.com/patryksztuczka/boberstack, commit [`08add6b27d9a781ebc3682551b179895464ca9bf`](https://github.com/patryksztuczka/boberstack/tree/08add6b27d9a781ebc3682551b179895464ca9bf), on 2026-12-04.
 
-Setup cut the desktop app, the mobile app, the RPC transport, i18n, the welcome page and the beaver, and the container host; the Cloudflare Worker is the only host. It kept the todos example until the Meetings context replaces it, because MCP serves only Todos today. To cut a part later or bring one back, read its section in the template's [keep-or-cut skill](https://github.com/patryksztuczka/boberstack/blob/08add6b27d9a781ebc3682551b179895464ca9bf/.agents/skills/keep-or-cut/SKILL.md): it lists every file and line the part touches. To bring a part back, copy those from the template, then compare with the template's latest `master` for newer versions.
+Setup cut the desktop app, the mobile app, the RPC transport, i18n, the welcome page and the beaver, and the container host; the Cloudflare Worker is the only host. It kept the todos example while MCP served nothing else, and cut it once the Meetings and Transcripts contexts had their own HttpApi and MCP tools. To cut a part later or bring one back, read its section in the template's [keep-or-cut skill](https://github.com/patryksztuczka/boberstack/blob/08add6b27d9a781ebc3682551b179895464ca9bf/.agents/skills/keep-or-cut/SKILL.md): it lists every file and line the part touches. To bring a part back, copy those from the template, then compare with the template's latest `master` for newer versions.

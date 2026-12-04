@@ -14,18 +14,19 @@ Effect tests import from `@effect/vitest`; plain tests import from `vite-plus/te
 import { assert, layer } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 
-const StoreDown = Layer.mock(TodoStore, {
-  listByOwner: () => Effect.fail(new TodoStorageError({ operation: "listByOwner", cause: "down" })),
+const StoreDown = Layer.mock(MeetingStore, {
+  listByOwner: () =>
+    Effect.fail(new MeetingStorageError({ operation: "listByOwner", cause: "down" })),
 });
 
-layer(TodosService.layer.pipe(Layer.provide(StoreDown)))(
-  "TodosService when the store is down",
+layer(MeetingsService.layer.pipe(Layer.provide(StoreDown)))(
+  "MeetingsService when the store is down",
   (it) => {
     it.effect("surfaces the storage failure", () =>
       Effect.gen(function* () {
-        const todos = yield* TodosService;
-        const error = yield* todos.list(Samples.alice).pipe(Effect.flip);
-        assert.strictEqual(error._tag, "TodoStorageError");
+        const meetings = yield* MeetingsService;
+        const error = yield* meetings.listMeetings(Samples.alice, {}).pipe(Effect.flip);
+        assert.strictEqual(error._tag, "MeetingStorageError");
       }),
     );
   },
@@ -47,9 +48,9 @@ Running an Effect with `Effect.runPromise` inside a test is refused (`@meeting-a
 
 ```ts
 it.prop(
-  "a normalized title is never longer than the limit",
+  "a Notetaker name is never longer than the limit",
   [Schema.String],
-  ([raw]) => normalizeTitle(raw).length <= TODO_TITLE_MAX_LENGTH,
+  ([owner]) => notetakerName(template, owner).length <= NOTETAKER_NAME_MAX_LENGTH,
 );
 ```
 
@@ -59,8 +60,8 @@ Never `vi.mock` (`anti-slop/no-module-mocking`). Never assert call counts on a f
 
 ```ts
 // good
-const error = yield * todos.update(Samples.alice, missingId, patch).pipe(Effect.flip);
-assert.strictEqual(error._tag, "TodoNotFoundError");
+const error = yield * meetings.getMeeting(Samples.alice, missingId).pipe(Effect.flip);
+assert.strictEqual(error._tag, "MeetingNotFoundError");
 
 // bad: loses the type and passes for any error
 await expect(Effect.runPromise(update(missingId))).rejects.toThrow();
@@ -93,7 +94,7 @@ A test that needs more time, a retry or a skip to go green is reporting a bug, i
 
 ```ts
 // QUARANTINE: #<issue> <why it is off and when it comes back>
-it.skip("syncs todos", () => {});
+it.skip("syncs calendars", () => {});
 ```
 
 `describe.skipIf(condition)` and `it.runIf(condition)` are platform gates, not skips, and need no marker.

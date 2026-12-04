@@ -11,14 +11,14 @@ Every domain error extends `Schema.TaggedError`. It is yieldable, a handler catc
 Pass `{ readonly brand: unique symbol }` as the second type argument. Two error classes with the same fields are otherwise assignable to each other, and the compiler would let one stand in for the other.
 
 ```ts
-// packages/domain/src/todos/todo.errors.ts
-export class TodoNotFoundError extends Schema.TaggedError<
-  TodoNotFoundError,
+// packages/domain/src/meetings/meeting.errors.ts
+export class MeetingNotFoundError extends Schema.TaggedError<
+  MeetingNotFoundError,
   { readonly brand: unique symbol }
->()("TodoNotFoundError", { id: TodoId }, { httpApiStatus: 404 }) {}
+>()("MeetingNotFoundError", { meetingId: MeetingId }, { httpApiStatus: 404 }) {}
 
 // in an Effect.gen / Effect.fn body: always `return yield*`
-return yield * new TodoNotFoundError({ id });
+return yield * new MeetingNotFoundError({ meetingId });
 ```
 
 ### errors.home: an error lives in a `*.errors.ts` file
@@ -29,20 +29,25 @@ An error that crosses the wire (a contract's `failure`, or an HttpApi endpoint's
 
 ```ts
 // good
-class TodoNotFoundError extends Schema.TaggedError<
-  TodoNotFoundError,
+class MeetingNotFoundError extends Schema.TaggedError<
+  MeetingNotFoundError,
   { readonly brand: unique symbol }
->()("TodoNotFoundError", { id: TodoId }) {}
+>()("MeetingNotFoundError", { meetingId: MeetingId }) {}
 
 // bad: missing suffix, and the tag differs from the class name
-class TodoNotFound extends Schema.TaggedError<TodoNotFound>()("NotFound", { id: TodoId }) {}
+class MeetingNotFound extends Schema.TaggedError<MeetingNotFound>()("NotFound", {
+  meetingId: MeetingId,
+}) {}
 ```
 
 ### errors.granularity: one class per failure, one union per module
 
 ```ts
 // good
-export type TodosServiceError = TodoNotFoundError | TodoStorageError;
+export type SkipMeetingError =
+  | MeetingNotFoundError
+  | NotMeetingOwnerError
+  | MeetingNotSkippableError;
 
 // bad: callers match on message strings
 class AppError extends Schema.TaggedError<AppError>()("AppError", { message: Schema.String }) {}
@@ -53,13 +58,15 @@ class AppError extends Schema.TaggedError<AppError>()("AppError", { message: Sch
 An error carries the fields a reader needs to act without opening a debugger: what was refused, the input or id that caused it, and, for a failure a person can fix, what to do. Translate a lower-level failure into the module's error at the boundary where it happens, and keep its cause in a `Schema.Defect()` field.
 
 ```ts
-export class TodoStorageError extends Schema.TaggedError<
-  TodoStorageError,
+export class MeetingStorageError extends Schema.TaggedError<
+  MeetingStorageError,
   { readonly brand: unique symbol }
->()("TodoStorageError", { operation: Schema.String, cause: Schema.Defect() }) {}
+>()("MeetingStorageError", { operation: Schema.String, cause: Schema.Defect() }) {}
 
-// packages/database/src/todo.repository.ts
-insert(row).pipe(Effect.mapError((cause) => new TodoStorageError({ operation: "insert", cause })));
+// packages/database/src/meeting.repository.ts
+insert(row).pipe(
+  Effect.mapError((cause) => new MeetingStorageError({ operation: "insert", cause })),
+);
 ```
 
 An error a person reads, such as a CLI failure, overrides `message` to say what went wrong and how to fix it, and may set `Runtime.errorExitCode` so `runMain` exits with a deliberate code:
@@ -124,13 +131,13 @@ const limit = yield * Effect.fromResult(parseLimit(query.limit));
 
 ```ts
 effect.pipe(
-  Effect.catchTag("TodoNotFoundError", () => Effect.succeed(Option.none())),
+  Effect.catchTag("MeetingNotFoundError", () => Effect.succeed(Option.none())),
   Effect.catchTag(["UnauthorizedError", "AuthenticationUnavailableError"], () => signIn),
-  Effect.catchTags({ TodoStorageError: (error) => Effect.die(error) }),
+  Effect.catchTags({ MeetingStorageError: (error) => Effect.die(error) }),
 );
 ```
 
-Recover by tag, never by class: no `instanceof …Error` (`@meeting-assistant/effect/no-error-instanceof`) and no hand-written `_tag` checks (`anti-slop-effect/no-manual-effect-error-tag`, `no-manual-tag-comparison`). Outside `catchTag`, test a value with `Predicate.isTagged(value, "TodoNotFoundError")` or `Schema.is(TodoNotFoundError)`.
+Recover by tag, never by class: no `instanceof …Error` (`@meeting-assistant/effect/no-error-instanceof`) and no hand-written `_tag` checks (`anti-slop-effect/no-manual-effect-error-tag`, `no-manual-tag-comparison`). Outside `catchTag`, test a value with `Predicate.isTagged(value, "MeetingNotFoundError")` or `Schema.is(MeetingNotFoundError)`.
 
 A fallback is right only when its value is a valid domain answer. Turning a storage failure into an empty list hides an outage; keep refusal, defect and success distinct.
 

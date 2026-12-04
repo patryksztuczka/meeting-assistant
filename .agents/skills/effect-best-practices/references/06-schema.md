@@ -9,15 +9,19 @@ Schema turns untrusted input into trusted data, and it lets the api, the web app
 An instance cannot exist unvalidated: `new` validates and throws on bad input. Updates go through `new`, so they are validated again. Brand the class like an error ([02](02-typed-errors.md)), so two records with the same fields stay distinct types.
 
 ```ts
-// packages/domain/src/todos/todo.ts
-export class Todo extends Schema.Class<Todo, { readonly brand: unique symbol }>("Todo")({
-  id: TodoId,
-  title: TodoTitle,
-  completed: Schema.Boolean,
-  createdAt: Schema.DateTimeUtcFromString,
+// packages/domain/src/meetings/meeting.ts
+export class MeetingSummary extends Schema.Class<MeetingSummary, { readonly brand: unique symbol }>(
+  "MeetingSummary",
+)({
+  id: MeetingId,
+  title: Schema.NullOr(Schema.String),
+  platform: Platform,
+  startsAt: Schema.DateTimeUtcFromString,
+  state: Schema.NullOr(BotSessionState),
+  summary: Schema.String,
 }) {}
 
-const done = new Todo({ ...todo, completed: true });
+const recording = new MeetingSummary({ ...summary, state: "recording" });
 ```
 
 A `Schema.Class` is for a record the domain names (a `GLOSSARY.md` term) or one that carries an invariant its fields alone do not. A `Schema.Struct` is for a type defined by its use: a request, a patch, a DB row, a config group. A class is not nominal without the brand: a plain object with the same fields type-checks as an instance.
@@ -49,10 +53,10 @@ SignInOutcome.match(outcome, {
 A field named `*Id` is a branded schema, never a plain `Schema.String` or `Schema.Number` (`@meeting-assistant/effect/branded-ids`).
 
 ```ts
-export const TodoId = Schema.String.pipe(Schema.brand("TodoId"));
-export type TodoId = typeof TodoId.Type;
+export const MeetingId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("MeetingId"));
+export type MeetingId = typeof MeetingId.Type;
 
-todos.update(owner, user.id, patch); // compile error: UserId is not a TodoId
+meetings.getMeeting(user.id, user.id); // compile error: UserId is not a MeetingId
 ```
 
 ### schema.decode: decode at the boundary, trust types inside
@@ -61,14 +65,14 @@ Input from outside the process (HTTP bodies, MCP tool parameters, DB rows, `loca
 
 ```ts
 // good
-const row = yield * Schema.decodeUnknownEffect(TodoRow)(raw);
-const parsed = yield * Schema.decodeUnknownEffect(Schema.fromJsonString(TodoRow))(text);
+const row = yield * Schema.decodeUnknownEffect(MeetingRow)(raw);
+const parsed = yield * Schema.decodeUnknownEffect(Schema.fromJsonString(MeetingRow))(text);
 
 // bad: lies to the compiler, and a bad value fails far from the cause
-const row = JSON.parse(text) as TodoRow;
+const row = JSON.parse(text) as MeetingRow;
 
 // bad: throws, so the failure becomes a defect
-const row = Schema.decodeUnknownSync(TodoRow)(raw);
+const row = Schema.decodeUnknownSync(MeetingRow)(raw);
 ```
 
 `decodeUnknownSync`, `decodeSync` and `decodeUnknownPromise` are allowed only in scripts and tests (`@meeting-assistant/effect/no-decode-sync`). A type assertion needs a `// SAFETY:` comment naming the invariant (`anti-slop/require-safety-comment-for-type-assertion`); getting around a type is never one.
@@ -79,10 +83,10 @@ Records, ids, wire errors, every contract and its projections (`x.contracts.ts`)
 
 ### schema.forms: a form validates with the contract's schema
 
-A React Hook Form form uses the same schema the endpoint decodes, through `effectTsResolver` from `@hookform/resolvers/effect-ts`. The client and the server cannot disagree about what a valid todo title is.
+A form decodes its fields with the schema the endpoint decodes, such as `MeetingLink` for a form that sends a Notetaker, so the client and the server cannot disagree about what a valid link is. The web app has no form today. The template's forms used React Hook Form with `effectTsResolver` from `@hookform/resolvers/effect-ts`; the first form brings both back:
 
 ```tsx
-const form = useForm({ resolver: effectTsResolver(NewTodo) });
+const form = useForm({ resolver: effectTsResolver(Schema.Struct({ meetingLink: MeetingLink })) });
 ```
 
 ## v4 names

@@ -5,7 +5,6 @@ Find what you need by who you are.
 ## I use the product
 
 - [Signing in](user/sign-in.md)
-- [Todos](user/todos.md)
 - [Connecting an AI assistant](user/ai-assistants.md)
 - [Notetakers and Transcripts](user/meetings.md)
 - [Running your Organization](user/organization.md): connecting Microsoft 365, the Organization Policy, Admins and Bot Policies
@@ -31,7 +30,6 @@ Then the [Context Map](../CONTEXT-MAP.md): it names the bounded contexts, how th
 - [Calendar](internals/calendar/GLOSSARY.md): Calendar Events copied from Microsoft Graph
 - [Meetings](internals/meetings/GLOSSARY.md) and its [ADRs](internals/meetings/adr): Meetings, Owners, Bot Sessions and Recordings
 - [Transcripts](internals/transcripts/GLOSSARY.md) and its [ADRs](internals/transcripts/adr): Transcripts, Speakers, Search and Delete
-- [Todos](internals/todos/GLOSSARY.md) and its [ADRs](internals/todos/adr)
 - [System-wide ADRs](internals/system/adr): the monorepo, Effect, SQL and tests, comments, migrations, the shared contract, mail, packages, client state in Effect atoms, MCP, code mode, the Cloudflare Worker host, the deprecated desktop and mobile apps, MCP as the primary interface, chunked recording and speaker naming, Microsoft 365 as the only calendar and sign-in, and the calendar as the source of truth until the Bot joins
 - [ADR template](internals/adr-template.md)
 

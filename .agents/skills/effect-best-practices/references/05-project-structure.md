@@ -10,28 +10,28 @@ A bounded context is a folder. A file's name says what role it plays: a record, 
 packages/domain/src/                 # the contract every side imports (06, schema.sharing)
   api.ts                             # HttpApi: every group
   system/health.http-api.ts
-  todos/
-    todo.ts                          # Todo, TodoId, TodoTitle, NewTodo, TodoPatch
-    todo.errors.ts                   # errors that cross the wire, with httpApiStatus
-    todos.contracts.ts               # a defineContract per operation; TodosHttpApi, TodosToolkit
+  meetings/
+    meeting.ts                       # Meeting, MeetingId, MeetingLink, MeetingSummary, MeetingRangeInput
+    meeting.errors.ts                # errors that cross the wire, with httpApiStatus
+    meetings.contracts.ts            # a defineContract per operation; MeetingsHttpApi, MeetingsToolkit
   identity/
     user.ts, current-user.ts         # User, UserId, the CurrentUser service tag
     authentication.ts                # HttpApi middleware tag
     authentication.errors.ts
 
 packages/core/src/                   # bounded contexts: services, ports, pure functions (root ADR 0007)
-  todos/
-    index.ts                         # the context's public surface, imported as @meeting-assistant/core/todos
-    todo.store.ts                    # port TodoStore
-    todo.service.ts                  # TodosService
-    todo.service.test.ts             # unit tests, Layer.mock for single failures
-    todo-title.ts                    # pure functions
+  meetings/
+    index.ts                         # the context's public surface, imported as @meeting-assistant/core/meetings
+    meeting.store.ts                 # port MeetingStore
+    meetings.service.ts              # MeetingsService
+    meetings.service.test.ts         # unit tests, Layer.mock for single failures
+    meeting-link.ts                  # pure functions
 
 packages/database/                   # adapter: the only SQL (root ADR 0003)
   src/
-    index.ts                         # TodoRepositoryLayer, sqlFileMigrations
-    todo.repository.ts               # provides TodoStore
-    todo.repository.integration.test.ts
+    index.ts                         # MeetingRepositoryLayer, sqlFileMigrations
+    meeting.repository.ts            # provides MeetingStore
+    meeting.repository.integration.test.ts
     testing/pg-test.ts               # Testcontainers Postgres layer (12)
   migrations/                        # NNNN_name.sql, app and better-auth tables (root ADR 0011)
 packages/auth/src/                   # adapter: better-auth, the authentication middleware layers
@@ -41,7 +41,7 @@ packages/client-runtime/src/         # what the apps share: api clients per cont
 apps/api/src/                        # a composition root
   app.layer.ts                       # routes + core + adapters, no host
   capabilities/                      # one implement(...) per contract, served on every transport
-    todos.capabilities.ts
+    meetings.capabilities.ts
   http/                              # http.layer.ts, handlers of HttpApi-only groups (health.http.ts)
   mcp/                               # mcp.layer.ts
 apps/cli/src/                        # another composition root
@@ -49,7 +49,7 @@ apps/infra/                          # the Alchemy stack (root ADR 0016)
   alchemy.run.ts, src/worker.ts      # the api as a Cloudflare Worker, Postgres through Hyperdrive (10)
 ```
 
-A small context is one module, with its files directly in the context folder. When it grows, split it into module folders (`packages/core/src/todos/sharing/`), each with its own `index.ts`. What the whole context shares sits directly in the context folder, named by what it is.
+A small context is one module, with its files directly in the context folder. When it grows, split it into module folders (`packages/core/src/meetings/sharing/`), each with its own `index.ts`. What the whole context shares sits directly in the context folder, named by what it is.
 
 Organise by domain, not by kind. No `services/`, `helpers/`, `layers/` or `errors/` folders: the context boundaries disappear.
 
@@ -102,8 +102,8 @@ Test code in an adapter package composes its own layers as a root does. A core u
 import { CurrentUser } from "../identity/current-user.ts";
 // another context: only through its index
 import { CurrentUser } from "../identity/index.ts";
-// inside todos/: import sibling files directly
-import { normalizeTitle } from "./todo-title.ts";
+// inside meetings/: import sibling files directly
+import { adHocReuseSince } from "./meeting-link.ts";
 ```
 
 Test helpers never go in a module's `index.ts`. Production code loads that index, so anything it exports ships in every root that imports the context. A module that shares test helpers gives them their own `testing/index.ts`.
@@ -120,34 +120,39 @@ A new adapter package needs no lint config change: the Effect rules cover every 
 
 A module that keeps state asks for it through `XStore` in `x.store.ts`. The adapter is `XRepository` in `packages/database/src/x.repository.ts`: `{ layer: Layer.effect(XStore, …) }`. It takes `SqlClient`, runs the queries, decodes each row with Schema and maps a `SqlError` or `SchemaError` to the module's storage error.
 
-A table is named in the plural (`todos`, `users`), and so are the `modelName`s better-auth gets for its tables. `packages/database/src/migrations.integration.test.ts` fails on a singular table name.
+A table is named in the plural (`meetings`, `users`), and so are the `modelName`s better-auth gets for its tables. `packages/database/src/migrations.integration.test.ts` fails on a singular table name.
 
 ```ts
-// packages/core/src/todos/todo.store.ts
-export interface TodoStoreApi {
-  readonly listByOwner: (owner: UserId) => Effect.Effect<ReadonlyArray<Todo>, TodoStorageError>;
-  readonly insert: (todo: Todo, owner: UserId) => Effect.Effect<void, TodoStorageError>;
+// packages/core/src/meetings/meeting.store.ts
+export interface MeetingStoreApi {
+  readonly listByOwner: (
+    owner: UserId,
+  ) => Effect.Effect<ReadonlyArray<MeetingRecord>, MeetingStorageError>;
+  readonly insert: (meeting: MeetingRecord) => Effect.Effect<void, MeetingStorageError>;
 }
 
-export class TodoStore extends Context.Service<TodoStore, TodoStoreApi>()(
-  "meeting-assistant/core/todos/TodoStore",
+export class MeetingStore extends Context.Service<MeetingStore, MeetingStoreApi>()(
+  "meeting-assistant/core/meetings/MeetingStore",
 ) {}
 
-// packages/database/src/todo.repository.ts
-export const TodoRepository = {
+// packages/database/src/meeting.repository.ts
+export const MeetingRepository = {
   layer: Layer.effect(
-    TodoStore,
+    MeetingStore,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const findByOwner = SqlSchema.findAll({
         Request: UserId,
-        Result: TodoRow,
-        execute: (owner) => sql`SELECT * FROM todos WHERE owner_id = ${owner} ORDER BY created_at`,
+        Result: MeetingRow,
+        execute: (owner) =>
+          sql`SELECT * FROM meetings WHERE "ownerId" = ${owner} ORDER BY "startsAt"`,
       });
-      return TodoStore.of({
+      return MeetingStore.of({
         listByOwner: (owner) =>
           findByOwner(owner).pipe(
-            Effect.mapError((cause) => new TodoStorageError({ operation: "listByOwner", cause })),
+            Effect.mapError(
+              (cause) => new MeetingStorageError({ operation: "listByOwner", cause }),
+            ),
           ),
         // insert …
       });
@@ -158,7 +163,7 @@ export const TodoRepository = {
 
 - **A store has one implementation.** No `layerTest` or `inMemory` on a `*Store` (`@meeting-assistant/effect/no-store-fakes`). Its repository runs the store's contract on Postgres. Why: root ADR 0003.
 - **Test each behaviour where it can be observed.** Rows, ordering, constraints and races: the repository's integration suite. A pure decision: a unit test of the pure function. A failure Postgres cannot produce on demand: `Layer.mock(XStore, { oneOp: … })` for that one operation in a service test.
-- **An operation is named after its job** (`listByOwner`, `markDone`), not after tables or queries.
+- **An operation is named after its job** (`listByOwner`, `skipMeeting`), not after tables or queries.
 - **What lands together is one operation.** A service never splits one transaction across two store calls.
 - **A write its constraint decides needs no transaction.** `INSERT … ON CONFLICT DO NOTHING RETURNING`, then a read of the row that won; the contract has the race case.
 - **No span on an adapter.** The service's `Effect.fn` is the traced unit ([08](08-observability.md)).
@@ -167,13 +172,13 @@ export const TodoRepository = {
 
 ### structure.ids: the service id mirrors the path
 
-The id is the package's import path without the `@`, then the path below `src`, then the class: `@meeting-assistant/core/todos` holds `meeting-assistant/core/todos/TodosService` (`@meeting-assistant/effect/service-id-matches-path`, which can autofix it):
+The id is the package's import path without the `@`, then the path below `src`, then the class: `@meeting-assistant/core/meetings` holds `meeting-assistant/core/meetings/MeetingsService` (`@meeting-assistant/effect/service-id-matches-path`, which can autofix it):
 
-| Source root              | Id prefix                      | Example                                         |
-| ------------------------ | ------------------------------ | ----------------------------------------------- |
-| `packages/core/src`      | `meeting-assistant/core/`      | `meeting-assistant/core/todos/TodosService`     |
-| `packages/<adapter>/src` | `meeting-assistant/<adapter>/` | `meeting-assistant/auth/Auth`                   |
-| `packages/domain/src`    | `meeting-assistant/domain/`    | `meeting-assistant/domain/identity/CurrentUser` |
+| Source root              | Id prefix                      | Example                                           |
+| ------------------------ | ------------------------------ | ------------------------------------------------- |
+| `packages/core/src`      | `meeting-assistant/core/`      | `meeting-assistant/core/meetings/MeetingsService` |
+| `packages/<adapter>/src` | `meeting-assistant/<adapter>/` | `meeting-assistant/auth/Auth`                     |
+| `packages/domain/src`    | `meeting-assistant/domain/`    | `meeting-assistant/domain/identity/CurrentUser`   |
 
 ### structure.web: the browser app
 

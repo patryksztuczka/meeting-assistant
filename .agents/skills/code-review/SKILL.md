@@ -97,6 +97,6 @@ A change can pass one axis and fail another:
 - Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
 - Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
 
-- Code that matches the spec and the standards but loses a todo when two tabs save at once → **Standards and Spec pass, Adversary fail.**
+- Code that matches the spec and the standards but loses a Share when two Owners share the same Meeting at once → **Standards and Spec pass, Adversary fail.**
 
 Reporting them separately stops one axis from masking another. Requiring a reproduction keeps the Adversary from producing fifteen "consider…" notes in which the three real defects get lost.

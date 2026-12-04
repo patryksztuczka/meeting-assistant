@@ -23,8 +23,8 @@ Microsoft sign-in itself needs a test tenant with a pinned `DEV_WEB_PORT` ([Entr
 
 1. Open `/sign-in`. It offers "Sign in with Microsoft" and, under "local development", "Sign in as the demo Member". No email or password field, no GitHub or Google.
 2. Open `/sign-in?error=wrong_tenant`, then `?error=entra_guest`. Each shows its sentence.
-3. Open `/todos` signed out. It redirects to `/sign-in?redirectTo=%2Ftodos`. Choose "Sign in as the demo Member". You land on `/todos`, signed in.
-4. Sign out. You are on `/sign-in` and `/todos` redirects again.
+3. Open `/` signed out. It redirects to `/sign-in?redirectTo=%2F`. Choose "Sign in as the demo Member". You land on the home page, signed in, with the MCP address.
+4. Sign out. You are on `/sign-in` and `/` redirects again.
 5. `POST /api/auth/sign-in/email` and `/api/auth/sign-up/email` answer `404`.
 6. With a test tenant only: sign in with Microsoft as a member, then as an account of another tenant and as a guest. Only the member gets in.
 
@@ -32,6 +32,6 @@ Microsoft sign-in itself needs a test tenant with a pinned `DEV_WEB_PORT` ([Entr
 
 - **"Invalid origin" or a rejected callback URL in dev.** `pnpm dev` sets `AUTH_BASE_URL` to the web URL, so redirects stay on the web origin, and `AUTH_TRUSTED_ORIGINS` to the api URL, because the Vite proxy rewrites `Origin` to it. If sign-in fails only in dev with `403`, one of the two drifted. Check `.dev/logs/api.log`.
 - **The Dev sign-in hides the tenant check.** It never goes through Microsoft, so a broken `validateUserInfo` still lets the demo Member in. `apps/api/src/http/sign-in.integration.test.ts` drives the real callback with crafted ID tokens; run it when you touch `packages/auth`.
-- **Stale data after sign-out.** The private routes keep their atoms in their own registry, which sign-out disposes when it leaves them (root ADR 0010). If something moves the todos atoms to the root registry, the next user briefly sees the previous user's todos. Sign in as a second User after step 4 to catch it.
+- **Stale data after sign-out.** The private routes keep their atoms in their own registry, which sign-out disposes when it leaves them (root ADR 0010). If something moves those atoms, such as the MCP client profile on the consent page, to the root registry, the next user briefly sees what the previous user loaded. Sign in as a second User after step 4 to catch it.
 - **A session cookie from an earlier run.** A reused browser profile is already signed in, so `/sign-in` jumps straight to `/`. Start from a fresh profile or sign out first.
 - **Unit tests of the page.** They never talk to better-auth, so a broken `/api/auth` route passes them.

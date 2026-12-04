@@ -10,23 +10,23 @@ Declare a retry at the call site with `Effect.retry({ schedule, times, while })`
 
 ```ts
 // good
-const todos =
+const meetings =
   yield *
-  store.list(owner).pipe(
+  store.listMeetings(userId, range).pipe(
     Effect.retry({
       schedule: Schedule.exponential("100 millis"),
       times: 3,
-      while: Predicate.isTagged("TodoStorageError"),
+      while: Predicate.isTagged("MeetingStorageError"),
     }),
   );
 
-// bad: retries TodoNotFoundError and validation failures too
+// bad: retries MeetingNotFoundError and validation failures too
 effect.pipe(Effect.retry({ times: 5 }));
 
 // bad: not interruptible, invisible to TestClock, loses the error type
 for (let attempt = 0; attempt < 3; attempt++) {
   try {
-    return await fetchTodos();
+    return await fetchMeetings();
   } catch {
     await new Promise((resolve) => setTimeout(resolve, 200 * 2 ** attempt));
   }

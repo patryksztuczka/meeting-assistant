@@ -22,9 +22,9 @@ The Effect diagnostics flag each global in the left column at `error`, inside Ef
 A timestamp comes from `DateTime.now`; a duration uses `Clock.monotonicTimeNanos`. `DateTime.nowUnsafe` calls `Date.now()` behind the Clock's back, so `TestClock` cannot move it. The Effect diagnostic `globalDate` flags `Date.now()` and every `new Date(…)`.
 
 ```ts
-const create = Effect.fn("TodosService.create")(function* (owner: UserId, input: NewTodo) {
-  const createdAt = yield* DateTime.now;
-  return yield* store.insert({ owner, title: input.title, createdAt });
+const sendBot = Effect.fn("MeetingsService.sendBot")(function* (owner: User, link: MeetingLink) {
+  const sentAt = yield* DateTime.now;
+  return yield* store.insertAdHoc({ ownerId: owner.id, link, sentAt });
 });
 ```
 
@@ -38,7 +38,7 @@ Do not wrap the clock in a service of your own, such as a `TimeProvider`. `Effec
 import { Crypto } from "effect";
 
 const crypto = yield * Crypto.Crypto;
-const id = TodoId.make(yield * crypto.randomUUIDv7().pipe(Effect.orDie));
+const id = MeetingId.make(yield * crypto.randomUUIDv7().pipe(Effect.orDie));
 ```
 
 Capture `Crypto` in the service's `make`, like any other dependency ([04](04-services-and-layers.md)). Tests that need predictable ids use `TestCrypto` from `effect/testing`.

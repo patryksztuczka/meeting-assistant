@@ -9,8 +9,8 @@ description: Always use this skill before interacting with Git in any way, inclu
 
 Write a short Conventional Commit subject that tells a human what changes and why, including the intent without ticket numbers or internal shorthand. The type is one of `CONVENTIONAL_TYPES` in [`scripts/conventional-commit.mjs`](../../../scripts/conventional-commit.mjs); the `commit-msg` hook refuses any other.
 
-Bad: feat: todos v2 — toggle / delete / sort (ticket 04) - #28
-Good: feat: let a user mark a todo as done from the list
+Bad: feat: meetings v2 — skip / share / delete (ticket 04) - #28
+Good: feat: let a Member skip one meeting without changing their Bot Policy
 
 Do not add `Co-Authored-By` or other AI attribution trailers to commit messages.
 

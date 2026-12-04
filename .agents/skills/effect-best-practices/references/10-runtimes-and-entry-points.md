@@ -35,10 +35,10 @@ program.pipe(Effect.provide(CliLayer), NodeRuntime.runMain);
 ### runtime.web: atoms for React
 
 ```ts
-// packages/client-runtime/src/todos/todos.atoms.ts
-export const todos = clientRuntime
-  .atom(TodosClient.use((client) => client.list))
-  .pipe(Atom.withReactivity(["todos"]));
+// packages/client-runtime/src/identity/mcp-client-directory.atoms.ts
+export const mcpClientProfile = Atom.family((clientId: McpClientId) =>
+  clientRuntime.atom(McpClientDirectory.use((directory) => directory.profileOf(clientId))),
+);
 
 // apps/web/src/runtime.ts
 export const clientAtoms = [Atom.initialValue(clientLayer, WebClientLayer)];
@@ -47,7 +47,7 @@ export const clientAtoms = [Atom.initialValue(clientLayer, WebClientLayer)];
 <RegistryProvider initialValues={clientAtoms}>…</RegistryProvider>;
 
 // a component
-const list = useAtomValue(todos); // AsyncResult<ReadonlyArray<Todo>, TodosClientError>
+const profile = useAtomValue(mcpClientProfile(clientId)); // AsyncResult<McpClientProfile, McpClientDirectoryError>
 ```
 
 React and React Router do not run Effect, so they read atoms (root ADR 0010). The atoms live in `packages/client-runtime` and run on `clientRuntime`, whose layer is the `clientLayer` atom; each app seeds it in its registry, and a test seeds a stub. A mutation is a function atom with `reactivityKeys`, which re-runs every atom read with `Atom.withReactivity` on the same keys. A component never calls `Effect.runPromise`, and never squashes a `Cause`: it matches the `AsyncResult` with `AsyncResult.matchWithError` and the error's tag.

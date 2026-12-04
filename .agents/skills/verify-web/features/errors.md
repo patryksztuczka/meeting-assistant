@@ -4,7 +4,7 @@
 
 ## Drive
 
-1. Open a missing URL such as `/todoz`. It shows "Page not found.", a short message and "Back to home". Follow the link and check the home page appears, or the sign-in page when signed out.
+1. Open a missing URL such as `/no-such-page`. It shows "Page not found.", a short message and "Back to home". Follow the link and check the home page appears, or the sign-in page when signed out.
 2. In a browser-only harness, render a child that throws inside the real `ErrorBoundary`. It shows "Something went wrong.", "Reload page" and "Back to home". No session navigation or exception details appear. Do not leave a crash route in the app.
 3. Click "Reload page". The app loads normally again. Test the home link too.
 4. Repeat the missing URL and failure screen at a phone viewport. The illustration, message and buttons must fit without horizontal scrolling.

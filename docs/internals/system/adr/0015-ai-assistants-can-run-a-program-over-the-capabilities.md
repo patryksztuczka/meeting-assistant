@@ -20,4 +20,4 @@ The program runs outside the api process. On the Node host it is a child `node` 
 
 - Direct tools only: no program runs on our hosts, but every chained operation costs a model turn, and a large catalog does not fit.
 - `isolated-vm` on Node: a native dependency that has to build for each Node major, where the permission model already gives a process boundary.
-- Code mode only: fewer tools, but with four todos operations the direct tools are easier for a model to use and for a person to read in a client.
+- Code mode only: fewer tools, but with the handful of operations the project had then, the direct tools were easier for a model to use and for a person to read in a client.

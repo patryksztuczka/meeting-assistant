@@ -6,7 +6,7 @@ This file is the repo law for agents and contributors: what the project is for, 
 
 `meeting-assistant` is an open-source meeting notetaker for one organization. A bot joins the Microsoft Teams and Google Meet meetings in members' Microsoft 365 calendars, records the audio, and the transcripts are served through MCP. MCP is the main interface: a member asks their AI assistant for a transcript instead of opening a web app. The web app only hosts the sign-in and consent screens. Nothing about the organization that runs it is hard-coded. The roadmap is [issue #1](https://github.com/patryksztuczka/meeting-assistant/issues/1).
 
-It runs on Cloudflare. One Worker serves the api over HttpApi and MCP and the web app on one origin, and reaches Postgres through Hyperdrive; one Alchemy stack deploys it (root ADR 0016). The code is Effect v4 end to end, with a Node CLI that applies migrations. The todos example stays until the Meetings context replaces it, because MCP serves only Todos today.
+It runs on Cloudflare. One Worker serves the api over HttpApi and MCP and the web app on one origin, and reaches Postgres through Hyperdrive; one Alchemy stack deploys it (root ADR 0016). The code is Effect v4 end to end, with a Node CLI that applies migrations.
 
 It optimises for a codebase an agent can extend without making it worse. Every rule that can be a lint rule, a type or a hook is one, so a mistake fails `pnpm verify` instead of waiting for a reviewer. Rules that cannot be checked live in one place each and are short.
 

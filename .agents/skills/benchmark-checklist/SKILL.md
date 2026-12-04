@@ -12,7 +12,7 @@ For a quick ballpark the user asked for, one run is enough. Still answer questio
 
 ## Before you run
 
-- Write the claim you expect to make, in the words you would ship: "listing todos is 30% faster at p50 with 5,000 rows". The questions test that sentence.
+- Write the claim you expect to make, in the words you would ship: "listing meetings is 30% faster at p50 with 5,000 rows". The questions test that sentence.
 - Read the measurement script. Note what it times, what it counts and what it ignores.
 - Check that the machine is quiet (`uptime`). If you cannot stop what is running, alternate the two sides so both see the same noise, and say so.
 

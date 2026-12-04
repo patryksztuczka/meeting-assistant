@@ -13,7 +13,7 @@ Branch and commit rules are in the `babysit-git` skill.
 
 ## Title
 
-The title is a Conventional Commit subject: `<type>(<optional-scope>): <what changes and why>`, for example `fix(api): refuse a todo title longer than the column allows`. The type is one of `CONVENTIONAL_TYPES` in [`scripts/conventional-commit.mjs`](../../../scripts/conventional-commit.mjs), and the scope is lower-case words joined by hyphens. A squash merge puts the title on `master`, and the PR title workflow checks it against the same list.
+The title is a Conventional Commit subject: `<type>(<optional-scope>): <what changes and why>`, for example `fix(api): refuse a meeting link that is not Teams or Google Meet`. The type is one of `CONVENTIONAL_TYPES` in [`scripts/conventional-commit.mjs`](../../../scripts/conventional-commit.mjs), and the scope is lower-case words joined by hyphens. A squash merge puts the title on `master`, and the PR title workflow checks it against the same list.
 
 Write the title from the final diff, the way a commit subject tells a human what changes and why.
 
@@ -28,9 +28,9 @@ An agent cannot upload a file to a pull request, so list the screenshot and reco
 Put screenshots in a table, one row per screen, the `before` shot on the left and the `after` shot on the right. A screen that is new has `none` in the Before cell. Recordings go below the table.
 
 ```md
-| Screen | Before                                      | After                                     |
-| ------ | ------------------------------------------- | ----------------------------------------- |
-| Todos  | ![todos before](https://…/todos.before.png) | ![todos after](https://…/todos.after.png) |
+| Screen  | Before                                          | After                                         |
+| ------- | ----------------------------------------------- | --------------------------------------------- |
+| Consent | ![consent before](https://…/consent.before.png) | ![consent after](https://…/consent.after.png) |
 ```
 
 Leave `Co-Authored-By` trailers and other AI attribution footers out of the title and description.

@@ -9,30 +9,41 @@ Dependency injection is where Effect shapes the code most. A service is a named 
 A service is a class extending `Context.Service<Self, Api>()(id, { make })`. The API type comes first, so the contract is readable at the top of the file and an implementation cannot widen its error type (`@meeting-assistant/effect/service-explicit-shape`). `make` captures every dependency once, so the methods themselves require nothing. Methods are `Effect.fn` ([08](08-observability.md)).
 
 ```ts
-// packages/core/src/todos/todo.service.ts
-export interface TodosServiceApi {
-  readonly list: (owner: UserId) => Effect.Effect<ReadonlyArray<Todo>, TodoStorageError>;
-  readonly create: (owner: UserId, input: NewTodo) => Effect.Effect<Todo, TodoStorageError>;
-  readonly update: (
-    owner: UserId,
-    id: TodoId,
-    patch: TodoPatch,
-  ) => Effect.Effect<Todo, TodoNotFoundError | TodoStorageError>;
+// packages/core/src/meetings/meetings.service.ts
+export interface MeetingsServiceApi {
+  readonly listMeetings: (
+    userId: UserId,
+    range: MeetingRangeInput,
+  ) => Effect.Effect<ReadonlyArray<MeetingSummary>>;
+  readonly getMeeting: (
+    userId: UserId,
+    id: MeetingId,
+  ) => Effect.Effect<Meeting, MeetingNotFoundError>;
+  readonly skipMeeting: (
+    userId: UserId,
+    id: MeetingId,
+  ) => Effect.Effect<
+    Meeting,
+    MeetingNotFoundError | NotMeetingOwnerError | MeetingNotSkippableError
+  >;
 }
 
-export class TodosService extends Context.Service<TodosService, TodosServiceApi>()(
-  "meeting-assistant/core/todos/TodosService",
+export class MeetingsService extends Context.Service<MeetingsService, MeetingsServiceApi>()(
+  "meeting-assistant/core/meetings/MeetingsService",
   {
     make: Effect.gen(function* () {
-      const store = yield* TodoStore;
+      const store = yield* MeetingStore;
 
-      const list = Effect.fn("TodosService.list")(function* (owner: UserId) {
-        return yield* store.listByOwner(owner);
+      const listMeetings = Effect.fn("MeetingsService.listMeetings")(function* (
+        userId: UserId,
+        range: MeetingRangeInput,
+      ) {
+        return yield* store.listMeetings(userId, range);
       });
 
-      // create, update …
+      // getMeeting, skipMeeting …
 
-      return { list, create, update };
+      return { listMeetings, getMeeting, skipMeeting };
     }),
   },
 ) {
@@ -42,13 +53,13 @@ export class TodosService extends Context.Service<TodosService, TodosServiceApi>
 
 Name an API type `XxxApi`. The word "shape" is banned in symbol names (`anti-slop/no-shape-in-symbol-names`).
 
-Consumers write `const todos = yield* TodosService`. v4 has no accessors (`TodosService.list(…)` as a static) and no `Effect.Service` with a generated `.Default`.
+Consumers write `const meetings = yield* MeetingsService`. v4 has no accessors (`MeetingsService.listMeetings(…)` as a static) and no `Effect.Service` with a generated `.Default`.
 
 ### services.placement: features are service methods, transports stay thin
 
-A feature is a method on the service of its context in `packages/core/src/<context>/`. Extend the service that already owns the domain; add a new one only when none does. A capability, `implement(contract, handler)` in `apps/api/src/capabilities/`, does three things: read what the transport provides (`CurrentUser`), call one service method, and map the service's typed errors to the contract's `failure`; an error the contract already declares passes through. The transport decodes the input before the handler runs. Storage, network calls, multi-step work, retries and rollback belong in the service, so HttpApi, RPC, MCP and every other composition root reach the same behaviour and a test reaches it without a transport. `apps/api/src/capabilities/todos.capabilities.ts` is the reference.
+A feature is a method on the service of its context in `packages/core/src/<context>/`. Extend the service that already owns the domain; add a new one only when none does. A capability, `implement(contract, handler)` in `apps/api/src/capabilities/`, does three things: read what the transport provides (`CurrentUser`), call one service method, and map the service's typed errors to the contract's `failure`; an error the contract already declares passes through. The transport decodes the input before the handler runs. Storage, network calls, multi-step work, retries and rollback belong in the service, so HttpApi, MCP and every other composition root reach the same behaviour and a test reaches it without a transport. `apps/api/src/capabilities/meetings.capabilities.ts` is the reference.
 
-Clock and Random are default services ([01](01-default-services.md)), so code that reads them is Effect code but needs no layer. A module-level function is pure: same input, same output, no `yield*`. Pure functions live in a plainly named file (`todo-title.ts`) and get unit or property tests without layers.
+Clock and Random are default services ([01](01-default-services.md)), so code that reads them is Effect code but needs no layer. A module-level function is pure: same input, same output, no `yield*`. Pure functions live in a plainly named file (`meeting-link.ts`) and get unit or property tests without layers.
 
 ### services.layerNames: `layer` plus a descriptive suffix
 
@@ -68,12 +79,13 @@ Never `Live`, `Default` or `FooLive` (`@meeting-assistant/effect/layer-naming`).
 ```ts
 // a service that uses another service
 static readonly layerNoDeps = Layer.effect(this, this.make);
-static readonly layer = this.layerNoDeps.pipe(Layer.provide(TodoTitlePolicy.layer));
+static readonly layer = (settings: OrganizationSettings) =>
+  this.layerNoDeps.pipe(Layer.provide(OrganizationService.layer(settings)));
 
 // apps/api/src/app.layer.ts: the composition root
 export const AppLayer = Layer.mergeAll(HttpLayer, McpLayer).pipe(
-  Layer.provide(TodosService.layer),
-  Layer.provide(TodoRepository.layer),
+  Layer.provide(MeetingsService.layer),
+  Layer.provide(MeetingRepositoryLayer),
   Layer.provide(DatabaseLayer),
   Layer.provide(WebCryptoLayer),
 );

@@ -10,7 +10,7 @@ pnpm dev         # Postgres in Docker, migrations, the api Worker via alchemy de
 pnpm dev:doctor  # in a second terminal: checks the stack and signs in the demo Member demo@example.com
 ```
 
-`pnpm dev` prints the URLs. Open the web URL, choose **Sign in as the demo Member** and add a todo. The CLI's `db migrate` command applies `packages/database/migrations/` to the local database on every start.
+`pnpm dev` prints the URLs. Open the web URL, choose **Sign in as the demo Member** and you land on the home page with the MCP address to give your assistant. The CLI's `db migrate` command applies `packages/database/migrations/` to the local database on every start.
 
 Ports come from a hash of the checkout path, so two worktrees can run `pnpm dev` at once. Each checkout gets its own Compose project and database. [AGENTS.md](../../AGENTS.md#commands) lists where the state and logs live and the variables that override the ports.
 

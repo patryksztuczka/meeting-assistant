@@ -10,12 +10,13 @@ Tests compose `Service.layer` (or `layerNoDeps`) with `Layer.mock` scenarios def
 
 ```ts
 // good: the scenario is visible in the test file
-const StoreDown = Layer.mock(TodoStore, {
-  listByOwner: () => Effect.fail(new TodoStorageError({ operation: "listByOwner", cause: "down" })),
+const StoreDown = Layer.mock(MeetingStore, {
+  listByOwner: () =>
+    Effect.fail(new MeetingStorageError({ operation: "listByOwner", cause: "down" })),
 });
 
 // bad: bypasses dependency injection and breaks silently on renames
-vi.mock("../todos/todo.store.ts", () => ({/* … */}));
+vi.mock("../meetings/meeting.store.ts", () => ({/* … */}));
 ```
 
 ### tl.postgres: one real Postgres per test run
@@ -46,8 +47,8 @@ Integration files end in `.integration.test.ts` and need Docker. CI runs them as
 Each integration file gets its own database, created from the migrated template and dropped when the file's suite ends, so files run in parallel and the code under test can commit and use its own pool. Postgres copies a template only while no one is connected to it, so clones are created one at a time.
 
 ```ts
-layer(TodoRepository.layer.pipe(Layer.provide(PgTest.layer)))("TodoRepository", (it) => {
-  it.effect("lists a user's todos oldest first", () => /* … */);
+layer(MeetingRepository.layer.pipe(Layer.provide(PgTest.layer)))("MeetingRepository", (it) => {
+  it.effect("lists a Member's meetings by start time", () => /* … */);
 });
 ```
 

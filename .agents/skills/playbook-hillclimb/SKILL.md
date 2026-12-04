@@ -17,7 +17,7 @@ The rule: one change, one measurement, keep or revert. Never stack untested chan
 
 ## Loop
 
-4. **Ground each hypothesis in a mechanism**: "move the session lookup off the todo list query because it runs once per row", not "try caching something". For a speed metric, order them by the list in step 2 of the `playbook-perf-issue` skill.
+4. **Ground each hypothesis in a mechanism**: "move the access check off the meeting list query because it runs once per row", not "try caching something". For a speed metric, order them by the list in step 2 of the `playbook-perf-issue` skill.
 5. **One hypothesis per attempt:**
    - Hand the change to a subagent with a tight scope and review its diff. Run independent hypotheses in parallel, each in its own worktree.
    - Measure before and after with the frozen harness, and run the gate.

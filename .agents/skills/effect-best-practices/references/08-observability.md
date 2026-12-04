@@ -10,13 +10,13 @@ When a request fails, someone has to see why. Spans and structured logs come alm
 
 ```ts
 // good
-const create = Effect.fn("TodosService.create")(function* (owner: UserId, input: NewTodo) {
-  yield* Effect.annotateCurrentSpan({ "user.id": owner });
+const sendBot = Effect.fn("MeetingsService.sendBot")(function* (owner: User, link: MeetingLink) {
+  yield* Effect.annotateCurrentSpan({ "user.id": owner.id });
   // …
 });
 
 // bad: no span, no call-site frame
-const create = (owner: UserId, input: NewTodo) =>
+const sendBot = (owner: User, link: MeetingLink) =>
   Effect.gen(function* () {
     /* … */
   });
@@ -27,8 +27,8 @@ Extra arguments to `Effect.fn` act like `pipe`. Do not call `.pipe` on the resul
 ### obs.names: the span name is `<ServiceClass>.<method>`
 
 ```ts
-Effect.fn("TodosService.list");
-Effect.fn("TodosService.update");
+Effect.fn("MeetingsService.listMeetings");
+Effect.fn("MeetingsService.skipMeeting");
 ```
 
 The name is a string literal (`@meeting-assistant/effect/effect-fn-name`, which can autofix it).
@@ -37,10 +37,10 @@ The name is a string literal (`@meeting-assistant/effect/effect-fn-name`, which 
 
 ```ts
 // good
-yield * Effect.logInfo("Todo created", { todoId: todo.id, owner });
+yield * Effect.logInfo("Notetaker sent", { meetingId: meeting.id, owner: owner.id });
 
 // bad: cannot be grouped or filtered
-yield * Effect.logInfo("Created todo " + todo.id + " for " + owner);
+yield * Effect.logInfo("Sent a Notetaker to " + meeting.id + " for " + owner.id);
 ```
 
 The first argument is a literal (`@meeting-assistant/effect/log-literal-message`). Loggers are installed as a set, and the minimum level is a reference:
