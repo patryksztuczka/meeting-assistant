@@ -5,8 +5,8 @@ Who is calling. Identity owns the people who can sign in, how they prove who the
 ## Language
 
 **User**:
-A person who can sign in. Every other context refers to a User by id only.
-_Avoid_: Account, member, customer, profile
+A person who can sign in. Every other context refers to a User by id only. A User who belongs to the Organization is a Member, a term [Organization](../organization/GLOSSARY.md) owns.
+_Avoid_: Account, customer, profile
 
 **Sign-in**:
 Proving to the system that you are a User, which starts a Session. The starter offers email and password (Identity ADR 0001) and Social sign-in.

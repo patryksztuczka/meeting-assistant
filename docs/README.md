@@ -22,9 +22,13 @@ Start with [AGENTS.md](../AGENTS.md) for the commands, where code goes and the s
 
 Then the [Context Map](../CONTEXT-MAP.md): it names the bounded contexts, how they relate, and links each one's folder under `internals/`. Each folder holds the context's glossary (`GLOSSARY.md`), its decisions (`adr/`) and, once written, one file per module recording the decisions and traps the code does not show.
 
-- [Todos](internals/todos/GLOSSARY.md) and its [ADRs](internals/todos/adr)
 - [Identity](internals/identity/GLOSSARY.md) and its [ADRs](internals/identity/adr)
-- [System-wide ADRs](internals/system/adr): the monorepo, Effect, SQL and tests, comments, migrations, the shared contract, mail, packages, client state in Effect atoms, MCP, code mode, the Cloudflare Worker host, and the deprecated desktop and mobile apps
+- [Organization](internals/organization/GLOSSARY.md): the Microsoft tenant, its Members and the Organization Policy
+- [Calendar](internals/calendar/GLOSSARY.md): Calendar Events copied from Microsoft Graph
+- [Meetings](internals/meetings/GLOSSARY.md) and its [ADRs](internals/meetings/adr): Meetings, Owners, Bot Sessions and Recordings
+- [Transcripts](internals/transcripts/GLOSSARY.md): Transcripts, Speakers, Access and Delete
+- [Todos](internals/todos/GLOSSARY.md) and its [ADRs](internals/todos/adr)
+- [System-wide ADRs](internals/system/adr): the monorepo, Effect, SQL and tests, comments, migrations, the shared contract, mail, packages, client state in Effect atoms, MCP, code mode, the Cloudflare Worker host, the deprecated desktop and mobile apps, MCP as the primary interface, chunked recording and speaker naming, Microsoft 365 as the only calendar and sign-in, and the calendar as the source of truth until the Bot joins
 - [ADR template](internals/adr-template.md)
 
 How Effect code is written is in the [`effect-best-practices` skill](../.agents/skills/effect-best-practices/SKILL.md). Code carries no comments except `VENDOR:` notes about defects in software we do not own ([root ADR 0004](internals/system/adr/0004-keep-only-comments-about-other-peoples-defects.md)).

@@ -1,0 +1,113 @@
+# Meetings
+
+Which meetings a Notetaker attends, for whom, and what happened when it tried. Meetings turns Calendar Events into Meetings, runs a Bot Session for each attempt to attend, and keeps the Recording and the Speaker Timeline the Bot produces.
+
+## Language
+
+### Meetings
+
+**Meeting**:
+One meeting a Notetaker may attend. It is either a Calendar Event or Occurrence with a Meeting Link, counted once however many Members' calendars hold a copy because the copies share an iCalUId (Meetings ADR 0003), or an Ad-hoc Meeting.
+_Avoid_: Event, call, appointment, session, occurrence
+
+**Ad-hoc Meeting**:
+A Meeting a Member sends a Notetaker to by its Meeting Link alone, with no Calendar Event behind it. The Member who sent it is its Owner.
+_Avoid_: Manual meeting, instant meeting, one-off
+
+**Meeting Link**:
+The address a Notetaker opens to join: a Microsoft Teams join link or a Google Meet link, found in a Calendar Event or given for an Ad-hoc Meeting. A Calendar Event without one never becomes a Meeting.
+_Avoid_: Join URL, meeting URL, invite link, URL
+
+**Platform**:
+The service a Meeting runs on, Microsoft Teams or Google Meet, known from its Meeting Link.
+_Avoid_: Provider, app, vendor, service
+
+**Owner**:
+The Member a Meeting's Notetaker attends for and is named after: the Organizer if they are a Member, otherwise the first Member who accepted.
+_Avoid_: Host, organizer, creator, requester
+
+**Bot Policy**:
+A Member's choice of which of their Meetings get a Notetaker: all, only the ones they organize, or none. Until a Member chooses, the Organization's Default Bot Policy applies.
+_Avoid_: Preference, auto-join, opt-out, notetaker setting
+
+**Skip**:
+A Member's choice that one Meeting gets no Notetaker, which leaves their Bot Policy as it is.
+_Avoid_: Opt out, exclude, cancel (that ends a Bot Session)
+
+### The Bot
+
+**Bot**:
+The program that attends a Meeting: a browser that opens the Meeting Link as a Guest, records the audio and notes who speaks (Meetings ADR 0001). It runs in a container its Bot Session starts.
+_Avoid_: Recorder, agent, assistant, media bot, notetaker (for the program)
+
+**Notetaker**:
+The Bot as people in the meeting see it: a Guest named after its Owner by the Notetaker name template. Anything a user reads says Notetaker; code says Bot.
+_Avoid_: Bot (in text a user reads), recorder, AI assistant
+
+**Guest**:
+Someone who joins a meeting through its Meeting Link without signing in to the Platform. The Notetaker always joins as one. Not an Entra guest, which is an Organization term.
+_Avoid_: Anonymous user, external participant, visitor
+
+**Lobby**:
+Where a Platform holds a Guest until someone in the meeting lets them in.
+_Avoid_: Waiting room, pre-join screen
+
+**Admitted**:
+Let in from the Lobby by someone in the meeting.
+_Avoid_: Accepted, approved, let through
+
+### Bot Sessions
+
+**Bot Session**:
+One attempt of the Bot to attend a Meeting, from the moment it is scheduled until it ends. A rejoin after a lost container stays in the same Bot Session; sending a Notetaker again after one ended starts a new Bot Session.
+_Avoid_: Session (alone: that is Identity's), job, run, bot instance
+
+**Bot Session state**:
+Where a Bot Session is: `scheduled`, `starting`, `in_lobby`, `recording`, `processing` or `done`, or one of the endings `not_admitted`, `failed` and `cancelled`.
+_Avoid_: Status, phase, stage, step
+
+**Not admitted**:
+The ending of a Bot Session whose Notetaker waited out the Lobby timeout without being Admitted. The Bot worked; nobody let it in.
+_Avoid_: Rejected, timed out, failed
+
+**Failed**:
+The ending of a Bot Session that could not do its work, such as a Bot that could not open the Meeting Link or a Recording that could not be transcribed. The reason stays in its State history.
+_Avoid_: Errored, crashed, broken
+
+**Cancelled**:
+The ending of a Bot Session stopped before it finished: by a Member, by a Skip, or because its Calendar Event was cancelled.
+_Avoid_: Aborted, stopped, deleted, skipped
+
+**Reschedule**:
+Moving a scheduled Bot Session to its Meeting's new start after the Calendar Event moved. It stays the same Bot Session.
+_Avoid_: Move (for a Bot Session), rebook, re-create
+
+**Pre-join check**:
+Fetching a Meeting's Calendar Event fresh from Microsoft just before its Bot Session starts a container, to catch a move, a cancellation or a new Meeting Link (root ADR 0020).
+_Avoid_: Final sync, last-minute check, preflight
+
+**State history**:
+The timed record of a Bot Session's state changes and Reschedules, each with its reason. It is how a Member learns what happened to a Meeting.
+_Avoid_: Log, audit log, events, timeline
+
+### What the Bot records
+
+**Recording**:
+The audio of one Bot Session, kept as Audio Chunks. After a rejoin it is every chunk from every container the Bot Session ran.
+_Avoid_: Audio file, capture, media, recording file
+
+**Audio Chunk**:
+A short piece of a Recording, uploaded as soon as it is complete, so a lost container costs at most one chunk (root ADR 0018).
+_Avoid_: Segment (a Transcripts term), part, fragment, file
+
+**Speaker Timeline**:
+The Bot's notes of who was speaking and when, read from the names the Platform shows in the meeting. Transcripts names Speakers from it.
+_Avoid_: Speaker log, diarization, participant list, timeline (alone)
+
+### Borrowed terms
+
+**Member**:
+Owned by Organization. For Meetings, the person an Owner, a Bot Policy or a Skip belongs to. See [Organization](../organization/GLOSSARY.md).
+
+**Calendar Event**, **Occurrence**, **Organizer**, **Attendee**:
+Owned by Calendar. Meetings reads them to decide which Meetings exist and who owns each. See [Calendar](../calendar/GLOSSARY.md).
