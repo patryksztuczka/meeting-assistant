@@ -110,9 +110,7 @@ export interface MeetingStoreApi {
     expectedVersion: number,
     change: SessionChange,
   ) => Effect.Effect<CommitResult>;
-  readonly findOverdueScheduled: (
-    before: DateTime.Utc,
-  ) => Effect.Effect<ReadonlyArray<BotSessionId>>;
+  readonly findOverdue: (now: DateTime.Utc) => Effect.Effect<ReadonlyArray<BotSessionId>>;
 }
 
 export class MeetingStore extends Context.Service<MeetingStore, MeetingStoreApi>()(

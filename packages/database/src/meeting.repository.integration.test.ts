@@ -538,25 +538,55 @@ describe("MeetingStore on Postgres", () => {
       }),
     );
 
-    it.effect("finds the scheduled Bot Sessions due before a time", () =>
+    it.effect("finds every active Bot Session whose driver should be awake", () =>
       Effect.gen(function* () {
         const store = yield* MeetingStore;
+        const now = at("2020-01-01T10:05:00.000Z");
 
         const send = (iso: string) =>
           store.sendAdHoc(adHoc({ link: freshLink(), sentAt: at(iso) }));
 
+        const movedThrough = (
+          states: ReadonlyArray<"starting" | "in_lobby" | "recording" | "processing" | "done">,
+        ) =>
+          Effect.gen(function* () {
+            const sent = yield* send("2020-01-01T09:00:00.000Z");
+
+            yield* Effect.forEach(states, (state, version) =>
+              store.commitChange(sent.botSessionId, version, {
+                state,
+                reason: "bot_started",
+                detail: Option.none(),
+              }),
+            );
+
+            return sent.botSessionId;
+          });
+
         const due = yield* send("2020-01-01T10:00:00.000Z");
-        yield* send("2020-01-01T10:05:00.000Z");
-        const started = yield* send("2020-01-01T09:00:00.000Z");
-        yield* store.commitChange(started.botSessionId, 0, {
-          state: "starting",
-          reason: "bot_started",
+        const dueNow = yield* send("2020-01-01T10:05:00.000Z");
+        const notYet = yield* send("2020-01-01T10:05:00.001Z");
+        const starting = yield* movedThrough(["starting"]);
+        const inLobby = yield* movedThrough(["starting", "in_lobby"]);
+        const recording = yield* movedThrough(["starting", "recording"]);
+        const processing = yield* movedThrough(["starting", "recording", "processing"]);
+        const done = yield* movedThrough(["starting", "recording", "processing", "done"]);
+        const cancelled = yield* send("2020-01-01T09:30:00.000Z");
+        yield* store.commitChange(cancelled.botSessionId, 0, {
+          state: "cancelled",
+          reason: "cancelled_by_owner",
           detail: Option.none(),
         });
 
-        const overdue = yield* store.findOverdueScheduled(at("2020-01-01T10:05:00.000Z"));
+        const overdue = yield* store.findOverdue(now);
 
-        assert.deepStrictEqual(overdue, [due.botSessionId]);
+        assert.includeMembers(
+          [...overdue],
+          [due.botSessionId, dueNow.botSessionId, starting, inLobby, recording, processing],
+        );
+        assert.notInclude(overdue, notYet.botSessionId);
+        assert.notInclude(overdue, done);
+        assert.notInclude(overdue, cancelled.botSessionId);
       }),
     );
   });

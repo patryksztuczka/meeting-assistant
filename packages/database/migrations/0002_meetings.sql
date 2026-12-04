@@ -33,7 +33,7 @@ create index "bot_sessions_meetingId_createdAt_idx" on "bot_sessions" ("meetingI
 
 create unique index "bot_sessions_one_active_per_meeting_uidx" on "bot_sessions" ("meetingId") where "state" in ('scheduled', 'starting', 'in_lobby', 'recording', 'processing');
 
-create index "bot_sessions_scheduled_idx" on "bot_sessions" ("scheduledFor") where "state" = 'scheduled';
+create index "bot_sessions_active_scheduledFor_idx" on "bot_sessions" ("scheduledFor") where "state" in ('scheduled', 'starting', 'in_lobby', 'recording', 'processing');
 
 create table "bot_session_history_entries" (
   "botSessionId" uuid not null references "bot_sessions" ("id") on delete cascade,

@@ -232,9 +232,10 @@ export const MeetingRepositoryLayer = Layer.effect(
     const findOverdue = SqlSchema.findAll({
       Request: Schema.DateTimeUtcFromDate,
       Result: IdRow(BotSessionId),
-      execute: (before) => sql`
+      execute: (now) => sql`
         select "id" from "bot_sessions"
-        where "state" = 'scheduled' and "scheduledFor" < ${before}
+        where "state" in ('scheduled', 'starting', 'in_lobby', 'recording', 'processing')
+          and ("state" <> 'scheduled' or "scheduledFor" <= ${now})
         order by "scheduledFor", "id"
       `,
     });
@@ -362,11 +363,11 @@ export const MeetingRepositoryLayer = Layer.effect(
           Effect.orDie,
           Effect.withSpan("MeetingRepository.commitChange"),
         ),
-      findOverdueScheduled: (before) =>
-        findOverdue(before).pipe(
+      findOverdue: (now) =>
+        findOverdue(now).pipe(
           Effect.map(Arr.map((row) => row.id)),
           Effect.orDie,
-          Effect.withSpan("MeetingRepository.findOverdueScheduled"),
+          Effect.withSpan("MeetingRepository.findOverdue"),
         ),
     });
   }),

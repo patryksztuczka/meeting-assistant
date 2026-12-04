@@ -400,16 +400,16 @@ describe("MeetingsService for Transcripts and the sweep", () => {
     ),
   );
 
-  it.effect("arms every overdue scheduled Bot Session and counts the ones that answered", () =>
+  it.effect("wakes every overdue Bot Session and counts the ones that answered", () =>
     withService(
-      { findOverdueScheduled: () => Effect.succeed([firstSessionId, secondSessionId]) },
+      { findOverdue: () => Effect.succeed([firstSessionId, secondSessionId]) },
       (service, mailbox) =>
         Effect.gen(function* () {
           yield* Ref.set(mailbox.down, [secondSessionId]);
 
-          const armed = yield* service.rearmOverdue;
+          const woken = yield* service.wakeOverdue;
 
-          assert.strictEqual(armed, 1);
+          assert.strictEqual(woken, 1);
           assert.deepStrictEqual(yield* Ref.get(mailbox.sent), ["Wake:first"]);
         }),
     ),

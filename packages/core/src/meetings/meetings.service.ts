@@ -72,10 +72,10 @@ export interface MeetingsServiceApi {
     id: BotSessionId,
     outcome: TranscriptionOutcome,
   ) => Effect.Effect<void, BotSessionUnavailableError>;
-  readonly rearmOverdue: Effect.Effect<number>;
+  readonly wakeOverdue: Effect.Effect<number>;
 }
 
-const REARM_CONCURRENCY = 4;
+const WAKE_CONCURRENCY = 4;
 
 const NOTHING_SENT = "No Notetaker has been sent to this meeting.";
 
@@ -269,11 +269,11 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         yield* mailbox.send(id, BotSessionMessage.cases.TranscriptionFinished.make({ outcome }));
       });
 
-      const rearmOverdue = Effect.gen(function* () {
+      const wakeOverdue = Effect.gen(function* () {
         const now = yield* DateTime.now;
-        const overdue = yield* store.findOverdueScheduled(now);
+        const overdue = yield* store.findOverdue(now);
 
-        const armed = yield* Effect.forEach(
+        const woken = yield* Effect.forEach(
           overdue,
           (botSessionId) =>
             wake(botSessionId).pipe(
@@ -285,11 +285,11 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
                 ),
               ),
             ),
-          { concurrency: REARM_CONCURRENCY },
+          { concurrency: WAKE_CONCURRENCY },
         );
 
-        return armed.reduce((total, count) => total + count, 0);
-      }).pipe(Effect.withSpan("MeetingsService.rearmOverdue"));
+        return woken.reduce((total, count) => total + count, 0);
+      }).pipe(Effect.withSpan("MeetingsService.wakeOverdue"));
 
       return {
         sendBot,
@@ -299,7 +299,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         requireAccess,
         readRecording,
         reportTranscription,
-        rearmOverdue,
+        wakeOverdue,
       };
     }),
   },
