@@ -80,6 +80,20 @@ A Transcript comes as Markdown with speaker names and times, as WebVTT, or as JS
 
 A Transcript of more than about an hour of talk is too long to hand to your assistant in one piece. It gets a download link instead, and an assistant that can run commands downloads the file from it. You can also ask for a link for a short Transcript, which is the quickest way to save one as a file.
 
+## Search your meetings
+
+Ask what was said without naming the meeting:
+
+> What did we agree with Acme about the contract last month?
+>
+> Find where Ana talked about the budget in November.
+>
+> Kiedy ostatnio rozmawialiśmy o wdrożeniu?
+
+Your assistant searches the Transcripts of every meeting you can read and gets back each place the words were said: the meeting, who said it, when, and the sentence around it. It then reads the whole Transcript of the meetings that matter before it answers.
+
+Capital letters and Polish letters do not matter: "zazolc" finds "Zażółć". Words must match whole, so "spotkanie" does not find "spotkania". Your assistant knows this and tries the other forms of a word. You can narrow a search to some dates or to one speaker. A search shows the newest places first, up to 50 at a time.
+
 ## Who can read a meeting
 
 You can read a meeting and its Transcript when:
@@ -88,7 +102,7 @@ You can read a meeting and its Transcript when:
 - you were invited to it and did not decline;
 - its Owner shared it with you.
 
-A meeting you sent a Notetaker to by link has no invitation behind it, so only you can read it until you share it. Asking your assistant for your meetings lists all of these.
+A meeting you sent a Notetaker to by link has no invitation behind it, so only you can read it until you share it. Asking your assistant for your meetings lists all of these, and a search looks through all of them and nothing else.
 
 Admins see the same meetings as everyone else, no more. Once you leave the Organization you can no longer read any meeting, including your own.
 

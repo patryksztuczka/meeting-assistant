@@ -26,6 +26,20 @@ _Avoid_: Speaker id, voice id, speaker number
 Matching Speaker labels to names in the Speaker Timeline by when each voice spoke.
 _Avoid_: Speaker identification, attribution, diarization
 
+### Finding it
+
+**Search**:
+Finding Segments by their words across the newest Transcript of every Meeting a Member has Access to, newest first (Transcripts ADR 0002).
+_Avoid_: Query, lookup, find, full-text search (for the feature)
+
+**Match**:
+One Segment that Search found, with its Meeting, its Speaker, when it was said and a Snippet.
+_Avoid_: Hit, result, occurrence
+
+**Snippet**:
+The words of a Match's Segment around the words searched for, with those words marked. It is part of the Segment, not a summary.
+_Avoid_: Excerpt, highlight, preview, quote
+
 ### Removing it
 
 **Delete**:
