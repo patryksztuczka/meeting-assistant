@@ -1,30 +1,24 @@
 # Signing in
 
-You need an account to connect an AI assistant to meeting-assistant. Sign in with an email and a password, or with GitHub or Google when the app offers them.
-
-## Create an account
-
-1. Open **Create an account**.
-2. Enter your name, your email and a password of at least 8 characters.
-3. Open the link we send you. It confirms your email and signs you in.
-
-The link works for 24 hours. If it expired, open it anyway: the page lets you ask for a new one. Nothing in your inbox? Check the spam folder, or use **Send the link again**.
+You sign in with your work Microsoft account, the one you use for Outlook and Teams in your organization. There is no separate account or password to create.
 
 ## Sign in
 
-Enter the email and password you signed up with. If you have not confirmed your email yet, sign-in stops and we send you a new link.
+1. Choose **Sign in with Microsoft**.
+2. Pick your work account on Microsoft's page, or enter it. Microsoft may ask for your password or a second step, as it does for Outlook.
 
 After you sign in, the app takes you back to the page you tried to open, or to the home page, which shows how to connect an AI assistant.
 
-**Continue with GitHub** and **Continue with Google** appear only when the app is set up for them.
+## When sign-in is refused
 
-## Forgot your password
+Only people who belong to your organization's Microsoft 365 can sign in. The sign-in page tells you why it refused:
 
-1. Choose **Forgot password?** on the sign-in page.
-2. Enter your email. If an account exists for it, we send a link.
-3. Open the link and enter a new password twice.
+- **The account belongs to another organization.** You picked a personal account or an account of another company. Choose **Sign in with Microsoft** again and pick your work account.
+- **Guest accounts cannot sign in.** You were invited into your organization's Microsoft 365 as a guest from another company. Guests cannot use the app, even when they attend its meetings.
 
-The link works for one hour and only once. Your old password keeps working until you save the new one.
+If Microsoft did not let you in for another reason, try again, then ask your administrator.
+
+Someone who leaves the organization, or becomes a guest in it, is refused the next time they sign in.
 
 ## Sign out
 

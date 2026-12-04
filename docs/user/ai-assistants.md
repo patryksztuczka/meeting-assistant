@@ -5,7 +5,7 @@ meeting-assistant is used through an AI assistant that supports MCP, such as Cla
 ## Connect
 
 1. In your assistant, add a remote MCP server with the address of the app followed by `/api/mcp`, for example `https://app.example.com/api/mcp`.
-2. The assistant opens the app in your browser. Sign in if you are not signed in yet.
+2. The assistant opens the app in your browser. Sign in with Microsoft if you are not signed in yet ([Signing in](sign-in.md)).
 3. The app shows which assistant is asking and what it will be able to do. Choose **Allow**.
 
 Your browser then goes back to the assistant. It acts as you: it sees only your meetings, Transcripts and todos, and it can send and cancel Notetakers and change your todos.
@@ -20,4 +20,3 @@ Choose **Deny** on the same screen. The assistant gets nothing and goes back to 
 
 - The request to connect works for 10 minutes. If the app says it expired, start again from your assistant.
 - Removing a todo through the assistant is as permanent as removing it in the app.
-- Start from **Sign in**, not from **Create an account**. If you sign up during the connection, confirm your email and then connect again from the assistant.

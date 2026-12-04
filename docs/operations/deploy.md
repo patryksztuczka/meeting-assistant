@@ -22,7 +22,7 @@ DATABASE_URL=postgres://user:password@host:5432/app
 
 Hyperdrive connects to that URL from Cloudflare's network, so the database must accept connections from the internet. In CI, set `DATABASE_URL` as a secret instead. `pnpm env:check` with `APP_ENV=production` fails while it is missing.
 
-Set `AUTH_BASE_URL` to the Worker's public origin, so better-auth builds links and the MCP resource URL from it.
+Set `AUTH_BASE_URL` to the Worker's public origin, so better-auth builds links and the MCP resource URL from it. Members sign in with Microsoft: register the Entra app for that origin and set `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and `BOOTSTRAP_ADMIN_EMAIL` ([Entra app](entra-app.md)). Never set `DEV_SIGN_IN`: the api refuses to start with it outside local development (Identity ADR 0004).
 
 ## Deploy
 
@@ -41,7 +41,3 @@ The deploy builds every package, applies `packages/database/migrations/` to `DAT
 ## Before a deploy
 
 A deploy to a shared stage, `alchemy destroy`, and a deploy whose plan replaces or deletes a resource need the owner's approval before you run them ([AGENTS.md](../../AGENTS.md#ask-first)).
-
-## Mail transport
-
-Sign-up sends a confirmation link, so a deployed api needs a way to send mail. Only Mailpit exists today, and without a real transport the api refuses to start. Cloudflare Email Service is the natural candidate on this host. Root ADR 0006 describes how to add a transport and set `MAIL_TRANSPORT`.

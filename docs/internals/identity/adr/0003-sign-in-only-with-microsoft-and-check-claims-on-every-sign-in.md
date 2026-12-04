@@ -11,7 +11,7 @@ Directory sync creates the User of a Member who has never signed in, through the
 ## Consequences
 
 - Someone who becomes an Entra guest, or moves to another tenant, is refused at their next Sign-in, not only at their first.
-- Local development signs in against a real test tenant with fixed redirect URIs.
+- Microsoft sign-in in local development needs a real test tenant and fixed redirect URIs. Everyday local work uses the Dev sign-in instead (Identity ADR 0004).
 - Removing the other providers narrows the auth providers, which needs the owner's sign-off under `AGENTS.md`.
 
 ## Considered options
