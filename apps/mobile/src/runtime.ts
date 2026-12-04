@@ -1,11 +1,11 @@
-import { ApiOrigin } from "@boberstack/client-runtime/api-origin";
-import { clientLayer } from "@boberstack/client-runtime/atom-runtime";
-import type { ClientLayer } from "@boberstack/client-runtime/atom-runtime";
+import { ApiOrigin } from "@meeting-assistant/client-runtime/api-origin";
+import { clientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
+import type { ClientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
 import {
   McpClientDirectoryHttpLayer,
   SignInMethodsHttpClientLayer,
-} from "@boberstack/client-runtime/identity";
-import { TodosHttpClientLayer } from "@boberstack/client-runtime/todos";
+} from "@meeting-assistant/client-runtime/identity";
+import { TodosHttpClientLayer } from "@meeting-assistant/client-runtime/todos";
 import { Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Atom } from "effect/reactivity";

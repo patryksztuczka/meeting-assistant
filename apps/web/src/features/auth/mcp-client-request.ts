@@ -1,4 +1,4 @@
-import { McpClientId } from "@boberstack/domain/identity/mcp-client";
+import { McpClientId } from "@meeting-assistant/domain/identity/mcp-client";
 
 export interface McpClientRequest {
   readonly clientId: McpClientId;

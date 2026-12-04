@@ -21,13 +21,13 @@ packages/domain/src/                 # the contract every side imports (06, sche
 
 packages/core/src/                   # bounded contexts: services, ports, pure functions (root ADR 0007)
   todos/
-    index.ts                         # the context's public surface, imported as @boberstack/core/todos
+    index.ts                         # the context's public surface, imported as @meeting-assistant/core/todos
     todo.store.ts                    # port TodoStore
     todo.service.ts                  # TodosService
     todo.service.test.ts             # unit tests, Layer.mock for single failures
     todo-title.ts                    # pure functions
   mail/
-    index.ts                         # @boberstack/core/mail
+    index.ts                         # @meeting-assistant/core/mail
     mailer.ts                        # port Mailer
     templates/                       # pure functions from data to subject, HTML and text
 
@@ -86,22 +86,22 @@ A port that is not storage is named after its job: `PasswordHasher`, `MailSender
 
 ### structure.imports: who may import what
 
-| Import                                                                                                                                              | Allowed | Rule                                                                                                               |
-| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
-| a root file (`server.ts`, `app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`) → anything its `package.json` lists                   | yes     |                                                                                                                    |
-| `capabilities/`, `http/`, `rpc/`, `mcp/` → `@boberstack/core/<context>`, an adapter package's index, `@boberstack/domain`, `@boberstack/capability` | yes     |                                                                                                                    |
-| an adapter package → `@boberstack/core/<context>`, `@boberstack/domain`, a vendor SDK, `effect/sql`                                                 | yes     |                                                                                                                    |
-| any package → a file past a core context's `index.ts`                                                                                               | no      | `exports` in `packages/core/package.json`; `@boberstack/effect/module-boundaries` (`indexOnly`) for relative paths |
-| a core module → its own files, another module's or context's `index.ts`, `@boberstack/domain`                                                       | yes     |                                                                                                                    |
-| a core module → a file inside another module or context                                                                                             | no      | `@boberstack/effect/module-boundaries`                                                                             |
-| a core module → a root file (`app.layer.ts`, `server.ts`), tests included                                                                           | no      | `@boberstack/effect/module-boundaries` (`rootFiles`)                                                               |
-| a core module → `@boberstack/auth`, `@boberstack/mail`, `better-auth`, `alchemy`, `pg`, `fetch`, `node:http`                                        | no      | `@boberstack/effect/no-domain-adapters`                                                                            |
-| a core module, tests included → `effect/sql`, `@effect/sql-pg`, `@boberstack/database`, `packages/database/`; a core file named `*.repository.ts`   | no      | `@boberstack/effect/no-domain-sql`                                                                                 |
-| `apps/web` → `@boberstack/core` or an adapter package                                                                                               | no      | not in `apps/web/package.json`, so pnpm cannot resolve it                                                          |
-| any file outside `tools/oxlint` → `node:fs`, `node:path`, `node:child_process`, `node:timers`                                                       | no      | Effect diagnostic `nodeBuiltinImport`                                                                              |
-| `packages/*` → an app                                                                                                                               | no      | review                                                                                                             |
-| an app → another app's `src/`; share through a package                                                                                              | no      | review                                                                                                             |
-| any file → a module that imports it back                                                                                                            | no      | `import/no-cycle`                                                                                                  |
+| Import                                                                                                                                                                   | Allowed | Rule                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------- |
+| a root file (`server.ts`, `app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`) → anything its `package.json` lists                                        | yes     |                                                                                                                           |
+| `capabilities/`, `http/`, `rpc/`, `mcp/` → `@meeting-assistant/core/<context>`, an adapter package's index, `@meeting-assistant/domain`, `@meeting-assistant/capability` | yes     |                                                                                                                           |
+| an adapter package → `@meeting-assistant/core/<context>`, `@meeting-assistant/domain`, a vendor SDK, `effect/sql`                                                        | yes     |                                                                                                                           |
+| any package → a file past a core context's `index.ts`                                                                                                                    | no      | `exports` in `packages/core/package.json`; `@meeting-assistant/effect/module-boundaries` (`indexOnly`) for relative paths |
+| a core module → its own files, another module's or context's `index.ts`, `@meeting-assistant/domain`                                                                     | yes     |                                                                                                                           |
+| a core module → a file inside another module or context                                                                                                                  | no      | `@meeting-assistant/effect/module-boundaries`                                                                             |
+| a core module → a root file (`app.layer.ts`, `server.ts`), tests included                                                                                                | no      | `@meeting-assistant/effect/module-boundaries` (`rootFiles`)                                                               |
+| a core module → `@meeting-assistant/auth`, `@meeting-assistant/mail`, `better-auth`, `alchemy`, `pg`, `fetch`, `node:http`                                               | no      | `@meeting-assistant/effect/no-domain-adapters`                                                                            |
+| a core module, tests included → `effect/sql`, `@effect/sql-pg`, `@meeting-assistant/database`, `packages/database/`; a core file named `*.repository.ts`                 | no      | `@meeting-assistant/effect/no-domain-sql`                                                                                 |
+| `apps/web` → `@meeting-assistant/core` or an adapter package                                                                                                             | no      | not in `apps/web/package.json`, so pnpm cannot resolve it                                                                 |
+| any file outside `tools/oxlint` → `node:fs`, `node:path`, `node:child_process`, `node:timers`                                                                            | no      | Effect diagnostic `nodeBuiltinImport`                                                                                     |
+| `packages/*` → an app                                                                                                                                                    | no      | review                                                                                                                    |
+| an app → another app's `src/`; share through a package                                                                                                                   | no      | review                                                                                                                    |
+| any file → a module that imports it back                                                                                                                                 | no      | `import/no-cycle`                                                                                                         |
 
 Test code in an adapter package composes its own layers as a root does. A core unit test never touches the database or an adapter; a store's contract runs on Postgres from `packages/database/src/x.repository.integration.test.ts`.
 
@@ -118,11 +118,11 @@ Test helpers never go in a module's `index.ts`. Production code loads that index
 
 ### structure.adapters: ports in core, each adapter in its own package, the root chooses
 
-A module owns the port: the service tag, its API and its typed errors. Code that talks to an external system implements that port in its own package, `packages/<system>/`, which depends on `@boberstack/core` and never the other way round. An adapter exports a layer for the module's tag and defines no tag of its own. It performs the I/O, decodes the response at the boundary and maps a transport failure into the module's typed error. The rules stay in the module.
+A module owns the port: the service tag, its API and its typed errors. Code that talks to an external system implements that port in its own package, `packages/<system>/`, which depends on `@meeting-assistant/core` and never the other way round. An adapter exports a layer for the module's tag and defines no tag of its own. It performs the I/O, decodes the response at the boundary and maps a transport failure into the module's typed error. The rules stay in the module.
 
 A value a module needs from the deployment is a port too, named after what the module does with it (`TrustedOrigins`, not `Env`). Its `layerConfig` lives in the adapter package, and only composition roots use it ([07](07-configuration.md)).
 
-A new adapter package needs no lint config change: the Effect rules cover every `packages/*`, its service ids take `boberstack/<package>` from the folder name, and core may import no `@boberstack/*` package but `@boberstack/domain`.
+A new adapter package needs no lint config change: the Effect rules cover every `packages/*`, its service ids take `meeting-assistant/<package>` from the folder name, and core may import no `@meeting-assistant/*` package but `@meeting-assistant/domain`.
 
 ### structure.stores: a store port in the module, its SQL in a repository
 
@@ -138,7 +138,7 @@ export interface TodoStoreApi {
 }
 
 export class TodoStore extends Context.Service<TodoStore, TodoStoreApi>()(
-  "boberstack/core/todos/TodoStore",
+  "meeting-assistant/core/todos/TodoStore",
 ) {}
 
 // packages/database/src/todo.repository.ts
@@ -164,7 +164,7 @@ export const TodoRepository = {
 };
 ```
 
-- **A store has one implementation.** No `layerTest` or `inMemory` on a `*Store` (`@boberstack/effect/no-store-fakes`). Its repository runs the store's contract on Postgres. Why: root ADR 0003.
+- **A store has one implementation.** No `layerTest` or `inMemory` on a `*Store` (`@meeting-assistant/effect/no-store-fakes`). Its repository runs the store's contract on Postgres. Why: root ADR 0003.
 - **Test each behaviour where it can be observed.** Rows, ordering, constraints and races: the repository's integration suite. A pure decision: a unit test of the pure function. A failure Postgres cannot produce on demand: `Layer.mock(XStore, { oneOp: … })` for that one operation in a service test.
 - **An operation is named after its job** (`listByOwner`, `markDone`), not after tables or queries.
 - **What lands together is one operation.** A service never splits one transaction across two store calls.
@@ -175,15 +175,15 @@ export const TodoRepository = {
 
 ### structure.ids: the service id mirrors the path
 
-The id is the package's import path without the `@`, then the path below `src`, then the class: `@boberstack/core/todos` holds `boberstack/core/todos/TodosService` (`@boberstack/effect/service-id-matches-path`, which can autofix it):
+The id is the package's import path without the `@`, then the path below `src`, then the class: `@meeting-assistant/core/todos` holds `meeting-assistant/core/todos/TodosService` (`@meeting-assistant/effect/service-id-matches-path`, which can autofix it):
 
-| Source root              | Id prefix               | Example                                  |
-| ------------------------ | ----------------------- | ---------------------------------------- |
-| `packages/core/src`      | `boberstack/core/`      | `boberstack/core/todos/TodosService`     |
-| `packages/<adapter>/src` | `boberstack/<adapter>/` | `boberstack/auth/Auth`                   |
-| `packages/domain/src`    | `boberstack/domain/`    | `boberstack/domain/identity/CurrentUser` |
+| Source root              | Id prefix                      | Example                                         |
+| ------------------------ | ------------------------------ | ----------------------------------------------- |
+| `packages/core/src`      | `meeting-assistant/core/`      | `meeting-assistant/core/todos/TodosService`     |
+| `packages/<adapter>/src` | `meeting-assistant/<adapter>/` | `meeting-assistant/auth/Auth`                   |
+| `packages/domain/src`    | `meeting-assistant/domain/`    | `meeting-assistant/domain/identity/CurrentUser` |
 
-`scripts/init.mjs` renames the `boberstack` prefix with the project.
+`scripts/init.mjs` renames the `meeting-assistant` prefix with the project.
 
 ### structure.web: the browser app
 
@@ -199,6 +199,6 @@ apps/web/src/
   shared/
 ```
 
-A feature imports the contract from `@boberstack/domain`, the atoms from `@boberstack/client-runtime/<context>` and UI from `@boberstack/ui`, never from `@boberstack/core`, an adapter package or `apps/api`. `runtime.ts` builds the client layer from `FetchHttpClient.layer` and `ApiOrigin.layer(globalThis.location.origin)` and seeds `clientLayer` with it. Components never build requests or run Effects; they read atoms with `useAtomValue`, `useAtom` and `useAtomRefresh` and match on the `AsyncResult` (root ADR 0010).
+A feature imports the contract from `@meeting-assistant/domain`, the atoms from `@meeting-assistant/client-runtime/<context>` and UI from `@meeting-assistant/ui`, never from `@meeting-assistant/core`, an adapter package or `apps/api`. `runtime.ts` builds the client layer from `FetchHttpClient.layer` and `ApiOrigin.layer(globalThis.location.origin)` and seeds `clientLayer` with it. Components never build requests or run Effects; they read atoms with `useAtomValue`, `useAtom` and `useAtomRefresh` and match on the `AsyncResult` (root ADR 0010).
 
 Source for the id convention: `effect/AGENTS.md` (Context.Service: "include the package name and the subdirectory path"). The rest is house convention.

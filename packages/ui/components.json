@@ -11,10 +11,10 @@
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@boberstack/ui/components",
-    "utils": "@boberstack/ui/lib/utils",
-    "ui": "@boberstack/ui/components",
-    "lib": "@boberstack/ui/lib",
-    "hooks": "@boberstack/ui/hooks"
+    "components": "@meeting-assistant/ui/components",
+    "utils": "@meeting-assistant/ui/lib/utils",
+    "ui": "@meeting-assistant/ui/components",
+    "lib": "@meeting-assistant/ui/lib",
+    "hooks": "@meeting-assistant/ui/hooks"
   }
 }

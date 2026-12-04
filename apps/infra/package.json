@@ -1,9 +1,9 @@
 {
-  "name": "@boberstack/infra",
+  "name": "@meeting-assistant/infra",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @boberstack/api run dev",
+    "dev": "pnpm --filter @meeting-assistant/api run dev",
     "deploy": "varlock run --path ../.. -- alchemy deploy --env-file /dev/null",
     "destroy": "varlock run --path ../.. -- alchemy destroy --env-file /dev/null",
     "dev:cloudflare": "varlock run --path ../.. -- alchemy dev cloudflare.run.ts --env-file /dev/null",
@@ -15,9 +15,9 @@
     "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/docker": "catalog:",
     "@alchemy.run/sql": "catalog:",
-    "@boberstack/api": "workspace:*",
-    "@boberstack/auth": "workspace:*",
-    "@boberstack/capability": "workspace:*",
+    "@meeting-assistant/api": "workspace:*",
+    "@meeting-assistant/auth": "workspace:*",
+    "@meeting-assistant/capability": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"
   }

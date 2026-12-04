@@ -1,10 +1,10 @@
 import { CloudflareHyperdrive } from "@alchemy.run/better-auth/CloudflareHyperdrive";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as SQL from "@alchemy.run/sql/Postgres";
-import { ApiHandler, AuthLayer } from "@boberstack/api/app";
-import { Auth } from "@boberstack/auth";
-import { layerWorkerLoader } from "@boberstack/capability/code-mode";
-import type { WorkerLoaderBinding } from "@boberstack/capability/code-mode";
+import { ApiHandler, AuthLayer } from "@meeting-assistant/api/app";
+import { Auth } from "@meeting-assistant/auth";
+import { layerWorkerLoader } from "@meeting-assistant/capability/code-mode";
+import type { WorkerLoaderBinding } from "@meeting-assistant/capability/code-mode";
 import * as Alchemy from "alchemy";
 import * as Http from "alchemy/Http";
 import { Config, Effect, Layer, Redacted } from "effect";

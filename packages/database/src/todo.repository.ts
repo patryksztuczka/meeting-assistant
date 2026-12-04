@@ -1,6 +1,6 @@
-import { TodoStore } from "@boberstack/core/todos";
-import { UserId } from "@boberstack/domain/identity/user";
-import { Todo, TodoId, TodoPatch, TodoTitle } from "@boberstack/domain/todos/todo";
+import { TodoStore } from "@meeting-assistant/core/todos";
+import { UserId } from "@meeting-assistant/domain/identity/user";
+import { Todo, TodoId, TodoPatch, TodoTitle } from "@meeting-assistant/domain/todos/todo";
 import { Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 

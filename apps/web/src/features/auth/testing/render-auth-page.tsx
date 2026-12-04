@@ -1,14 +1,14 @@
-import { clientLayer } from "@boberstack/client-runtime/atom-runtime";
+import { RegistryProvider } from "@effect/atom-react";
+import { clientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
 import {
   McpClientDirectory,
   McpClientProfile,
   SignInMethodsClient,
-} from "@boberstack/client-runtime/identity";
-import type { McpClientDirectoryApi } from "@boberstack/client-runtime/identity";
-import { TodosClient } from "@boberstack/client-runtime/todos";
-import { SignInMethods } from "@boberstack/domain/identity/sign-in-methods";
-import type { SocialProvider } from "@boberstack/domain/identity/sign-in-methods";
-import { RegistryProvider } from "@effect/atom-react";
+} from "@meeting-assistant/client-runtime/identity";
+import type { McpClientDirectoryApi } from "@meeting-assistant/client-runtime/identity";
+import { TodosClient } from "@meeting-assistant/client-runtime/todos";
+import { SignInMethods } from "@meeting-assistant/domain/identity/sign-in-methods";
+import type { SocialProvider } from "@meeting-assistant/domain/identity/sign-in-methods";
 import { render } from "@testing-library/react";
 import { Effect, Layer, Option } from "effect";
 import { Atom } from "effect/reactivity";

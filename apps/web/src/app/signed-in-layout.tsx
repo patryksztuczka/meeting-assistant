@@ -1,5 +1,5 @@
-import { clientLayer } from "@boberstack/client-runtime/atom-runtime";
 import { RegistryProvider, useAtomValue } from "@effect/atom-react";
+import { clientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
 import { Atom } from "effect/reactivity";
 import { Outlet } from "react-router";
 

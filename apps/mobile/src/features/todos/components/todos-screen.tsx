@@ -1,5 +1,5 @@
-import { createTodo, todos } from "@boberstack/client-runtime/todos";
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { createTodo, todos } from "@meeting-assistant/client-runtime/todos";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";

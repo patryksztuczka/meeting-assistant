@@ -1,7 +1,7 @@
-import type { NewTodo } from "@boberstack/domain/todos/todo";
-import { Button } from "@boberstack/ui/components/button";
-import { Input } from "@boberstack/ui/components/input";
 import { effectTsResolver } from "@hookform/resolvers/effect-ts";
+import type { NewTodo } from "@meeting-assistant/domain/todos/todo";
+import { Button } from "@meeting-assistant/ui/components/button";
+import { Input } from "@meeting-assistant/ui/components/input";
 import { useForm, useFormState } from "react-hook-form";
 
 import { m } from "../../../paraglide/messages.js";

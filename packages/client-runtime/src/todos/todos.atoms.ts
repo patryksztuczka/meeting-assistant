@@ -1,4 +1,4 @@
-import type { NewTodo, TodoId, TodoPatch } from "@boberstack/domain/todos/todo";
+import type { NewTodo, TodoId, TodoPatch } from "@meeting-assistant/domain/todos/todo";
 import { Atom } from "effect/reactivity";
 
 import { clientRuntime } from "../atom-runtime/index.ts";

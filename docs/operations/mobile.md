@@ -19,7 +19,7 @@ pnpm dev:mobile -- --device "iPhone 17"        # pick the simulator; arguments a
 
 The command needs the dev stack of this checkout to be ready. It sets `APP_VARIANT=development` and points `EXPO_PUBLIC_API_URL` at the web URL `pnpm dev` printed, where Vite forwards `/api` to the api, the same way the web app reaches it. Metro runs on a port derived from the checkout path like the other dev ports; `DEV_METRO_PORT` overrides it.
 
-The first run generates `apps/mobile/ios` (Git ignores it), installs the pods and compiles the app, which takes several minutes. Later runs reuse the build and only start Metro. A change under `apps/mobile/src` or in a workspace package reloads in the simulator. A new native dependency or a change to `app.config.ts` needs a new native build: run `pnpm --filter @boberstack/mobile exec expo prebuild --clean` and then `pnpm dev:mobile` again.
+The first run generates `apps/mobile/ios` (Git ignores it), installs the pods and compiles the app, which takes several minutes. Later runs reuse the build and only start Metro. A change under `apps/mobile/src` or in a workspace package reloads in the simulator. A new native dependency or a change to `app.config.ts` needs a new native build: run `pnpm --filter @meeting-assistant/mobile exec expo prebuild --clean` and then `pnpm dev:mobile` again.
 
 Sign in as `demo@example.com` / `demo12345` after `pnpm dev:doctor` has created that user.
 
@@ -34,11 +34,11 @@ APP_VARIANT=development EXPO_PUBLIC_API_URL=http://10.0.2.2:<web port> pnpm exec
 
 `APP_VARIANT` picks one of three builds, which can sit side by side on one device:
 
-| `APP_VARIANT`           | Name                   | Bundle id and package        | URL scheme           |
-| ----------------------- | ---------------------- | ---------------------------- | -------------------- |
-| `development`           | `boberstack (dev)`     | `com.boberstack.app.dev`     | `boberstack-dev`     |
-| `preview`               | `boberstack (preview)` | `com.boberstack.app.preview` | `boberstack-preview` |
-| `production` (or unset) | `boberstack`           | `com.boberstack.app`         | `boberstack`         |
+| `APP_VARIANT`           | Name                          | Bundle id and package              | URL scheme                  |
+| ----------------------- | ----------------------------- | ---------------------------------- | --------------------------- |
+| `development`           | `meeting-assistant (dev)`     | `com.meetingassistant.app.dev`     | `meeting-assistant-dev`     |
+| `preview`               | `meeting-assistant (preview)` | `com.meetingassistant.app.preview` | `meeting-assistant-preview` |
+| `production` (or unset) | `meeting-assistant`           | `com.meetingassistant.app`         | `meeting-assistant`         |
 
 `app.config.ts` holds the table. The api trusts all three schemes as origins (`packages/auth/src/better-auth.ts`), so a new variant needs its scheme added there too.
 
@@ -62,7 +62,7 @@ Agents drive the app through the accessibility tree, the same one VoiceOver read
 | `TextInput` and `Switch`                    | `testID` and `accessibilityLabel`                      |
 | `Button`                                    | `testID`; its `title` already names it                 |
 
-The lint rule `@boberstack/frontend/accessible-controls` enforces the table. It skips an element with a spread prop, because it cannot see what the spread holds.
+The lint rule `@meeting-assistant/frontend/accessible-controls` enforces the table. It skips an element with a spread prop, because it cannot see what the spread holds.
 
 - Name a `testID` after what the control does, in kebab case with the screen first: `sign-in-submit`, `new-todo-title`, `todos-retry`. A row in a list adds what makes it unique: `todo-toggle-${todo.title}`. Tests, the `verify-mobile` skill and agent-device scripts select by these ids, so renaming one is a breaking change for them.
 - An `accessibilityLabel` reuses the message from `m` that the screen shows next to the control, so it changes language with the screen. A visible label next to an input is not linked to it, so the input still needs its own.
@@ -75,9 +75,9 @@ The lint rule `@boberstack/frontend/accessible-controls` enforces the table. It 
 
 ```sh
 METRO="$(node -p 'require("./.dev/state.json").ports.metro')"
-LAUNCH="exp+boberstack://?__expo_url=http%3A%2F%2Flocalhost%3A$METRO&__expo_disable_fab=1&__expo_disable_onboarding=1"
+LAUNCH="exp+meeting-assistant://?__expo_url=http%3A%2F%2Flocalhost%3A$METRO&__expo_disable_fab=1&__expo_disable_onboarding=1"
 
-pnpm -s device open com.boberstack.app.dev --platform ios --device "iPhone 18 Pro" --metro-port "$METRO" --launch-url "$LAUNCH" --relaunch
+pnpm -s device open com.meetingassistant.app.dev --platform ios --device "iPhone 18 Pro" --metro-port "$METRO" --launch-url "$LAUNCH" --relaunch
 pnpm -s device press 'id="welcome-sign-in"' --settle
 pnpm -s device fill 'id="sign-in-email"' "demo@example.com" --settle
 pnpm -s device screenshot "$PWD/.scratch/evidence/sign-in.png"

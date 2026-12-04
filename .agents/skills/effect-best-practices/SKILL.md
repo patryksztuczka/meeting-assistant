@@ -54,8 +54,8 @@ How Effect code is written here. Each rule has an id (`errors.naming`); cite it 
 | `structure.imports`   | modules talk through `index.ts`; no SQL, adapters or root files in modules          | 05  |
 | `structure.adapters`  | the port in core, the adapter in its own package, the root chooses                  | 05  |
 | `structure.stores`    | `XStore` port, `XRepository` SQL, no in-memory fake                                 | 05  |
-| `structure.ids`       | service id `boberstack/<package>/<path>/<Class>`                                    | 05  |
-| `structure.web`       | `features/<name>/{api,components,forms}`, contract from `@boberstack/domain`        | 05  |
+| `structure.ids`       | service id `meeting-assistant/<package>/<path>/<Class>`                             | 05  |
+| `structure.web`       | `features/<name>/{api,components,forms}`, contract from `@meeting-assistant/domain` | 05  |
 | `schema.records`      | domain records are branded `Schema.Class`                                           | 06  |
 | `schema.construction` | decode at the boundary; `make` only where failure is a defect                       | 06  |
 | `schema.unions`       | several cases are a `Schema.TaggedUnion` with `match`                               | 06  |
@@ -110,8 +110,8 @@ How Effect code is written here. Each rule has an id (`errors.naming`); cite it 
 [rat-stack](https://github.com/joelhooks/rat-stack) shaped several rules here; where we differ, on purpose:
 
 - **Taken:** the `Context.Service(id, { make })` + `static layer = Layer.effect(this, this.make)` shape, dependencies captured in `make`; branded error classes; the error model (name the failure, keep the source, say how to fix it, fall back only to a valid domain answer); `message` and `Runtime.errorExitCode` on errors a person reads; the hook that blocks `--no-verify`.
-- **Config:** rat-stack's config service has `layer` read Config and `configLayer` take values. We keep `layer(options)` and `layerConfig`, because `@boberstack/effect/layer-config-only-in-roots` keys on `layerConfig`.
-- **Surfaces:** taken from rat-stack, adapted: one `defineContract` per operation, projected onto HTTP, RPC and MCP by `packages/capability`. Our projections return Effect's own `HttpApiGroup`, `RpcGroup` and `Toolkit`, so the domain's auth middleware, OpenAPI and the typed clients keep working. The contracts live in `packages/domain`, their implementations in `apps/api/src/capabilities/` (root ADR 0014). MCP also serves code mode (`search` and `execute`) from `@boberstack/capability/code-mode` (root ADR 0015). The CLI has no capability commands yet.
+- **Config:** rat-stack's config service has `layer` read Config and `configLayer` take values. We keep `layer(options)` and `layerConfig`, because `@meeting-assistant/effect/layer-config-only-in-roots` keys on `layerConfig`.
+- **Surfaces:** taken from rat-stack, adapted: one `defineContract` per operation, projected onto HTTP, RPC and MCP by `packages/capability`. Our projections return Effect's own `HttpApiGroup`, `RpcGroup` and `Toolkit`, so the domain's auth middleware, OpenAPI and the typed clients keep working. The contracts live in `packages/domain`, their implementations in `apps/api/src/capabilities/` (root ADR 0014). MCP also serves code mode (`search` and `execute`) from `@meeting-assistant/capability/code-mode` (root ADR 0015). The CLI has no capability commands yet.
 - **Lifecycles:** rat-stack puts finite lifecycles in XState machines. The starter has none; add XState when a real lifecycle appears.
 - **Tests:** rat-stack prefers property and model tests. We do too for pure functions, but a store's contract runs on real Postgres with no in-memory fake (root ADR 0003), which rat-stack does not require.
 - **Comments:** both ban prose comments. We keep `VENDOR:` notes and refuse an autofix that deletes them (root ADR 0004).

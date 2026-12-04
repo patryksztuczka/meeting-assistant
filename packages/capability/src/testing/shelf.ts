@@ -12,13 +12,13 @@ export class Book extends Schema.Class<Book, { readonly brand: unique symbol }>(
 }) {}
 
 export class Reader extends Context.Service<Reader, { readonly name: string }>()(
-  "boberstack/capability/testing/Reader",
+  "meeting-assistant/capability/testing/Reader",
 ) {}
 
 export class Library extends Context.Service<
   Library,
   { readonly titleOf: (id: typeof BookId.Type) => Effect.Effect<string, BookNotFoundError> }
->()("boberstack/capability/testing/Library") {
+>()("meeting-assistant/capability/testing/Library") {
   static readonly layer = Layer.succeed(
     Library,
     Library.of({

@@ -1,4 +1,4 @@
-import type { NewTodo } from "@boberstack/domain/todos/todo";
+import type { NewTodo } from "@meeting-assistant/domain/todos/todo";
 import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";

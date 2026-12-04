@@ -1,5 +1,5 @@
 {
-  "name": "@boberstack/capability",
+  "name": "@meeting-assistant/capability",
   "private": true,
   "type": "module",
   "sideEffects": false,

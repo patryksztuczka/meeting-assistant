@@ -40,9 +40,9 @@ The window opens the web URL `pnpm dev` printed, so Vite's hot reload works as i
 Bundle mode is what a packaged app will do. It serves `apps/web/dist` from disk and sends `/api` to the app named by `DESKTOP_APP_URL`. To try it against the local api:
 
 ```sh
-pnpm --filter @boberstack/web build
-pnpm --filter @boberstack/desktop run build
-DESKTOP_APP_URL=<api URL from pnpm dev> DESKTOP_USER_DATA_DIR=$PWD/.dev/desktop-bundle pnpm --filter @boberstack/desktop start
+pnpm --filter @meeting-assistant/web build
+pnpm --filter @meeting-assistant/desktop run build
+DESKTOP_APP_URL=<api URL from pnpm dev> DESKTOP_USER_DATA_DIR=$PWD/.dev/desktop-bundle pnpm --filter @meeting-assistant/desktop start
 ```
 
 Social sign-in opens the provider in the system browser and does not come back to the window yet; sign in with email in the desktop app. Electron downloads its binary the first time it starts, not at install. Run it from a terminal that does not set `ELECTRON_RUN_AS_NODE`: an Electron-based editor can set it, and then the window starts as plain Node. `pnpm dev:desktop` removes it for you.

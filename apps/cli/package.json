@@ -1,18 +1,18 @@
 {
-  "name": "@boberstack/cli",
+  "name": "@meeting-assistant/cli",
   "private": true,
   "bin": {
-    "boberstack": "./src/main.ts"
+    "meeting-assistant": "./src/main.ts"
   },
   "type": "module",
   "scripts": {
     "start": "node src/main.ts"
   },
   "dependencies": {
-    "@boberstack/database": "workspace:*",
-    "@boberstack/domain": "workspace:*",
     "@effect/platform-node": "catalog:",
     "@effect/sql-pg": "catalog:",
+    "@meeting-assistant/database": "workspace:*",
+    "@meeting-assistant/domain": "workspace:*",
     "effect": "catalog:"
   }
 }

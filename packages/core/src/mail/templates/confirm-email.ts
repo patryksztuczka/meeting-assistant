@@ -8,7 +8,7 @@ export const confirmEmail = (data: AccountMailData): RenderedMail => {
   return {
     subject: "Confirm your email",
     html: layout(data.appUrl, {
-      preheader: "One click and your boberstack account is ready.",
+      preheader: "One click and your meeting-assistant account is ready.",
       headline: "Confirm your email",
       bodyHtml: `Hi ${escapeHtml(data.name)}, thanks for signing up. Confirm <strong style="color:#141414;">${escapeHtml(data.email)}</strong> so we know the account is yours.`,
       action: "Confirm email",

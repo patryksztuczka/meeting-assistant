@@ -1,15 +1,15 @@
-import { McpAuthenticationLayer } from "@boberstack/auth";
-import { toToolkitHandlers } from "@boberstack/capability";
-import { toCodeMode, toCodeModeHandlers } from "@boberstack/capability/code-mode";
-import { CurrentUser } from "@boberstack/domain/identity/current-user";
-import { TodosToolkit } from "@boberstack/domain/todos/todos.contracts";
+import { McpAuthenticationLayer } from "@meeting-assistant/auth";
+import { toToolkitHandlers } from "@meeting-assistant/capability";
+import { toCodeMode, toCodeModeHandlers } from "@meeting-assistant/capability/code-mode";
+import { CurrentUser } from "@meeting-assistant/domain/identity/current-user";
+import { TodosToolkit } from "@meeting-assistant/domain/todos/todos.contracts";
 import { Layer } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
 
 import { TodosCapabilities } from "../capabilities/todos.capabilities.ts";
 
 const McpTransportLayer = McpServer.layerHttpRequestScoped({
-  name: "boberstack",
+  name: "meeting-assistant",
   version: "1.0.0",
   path: "/api/mcp",
   protocols: [McpProtocol.v2026_07_28],

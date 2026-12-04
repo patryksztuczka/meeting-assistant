@@ -1,6 +1,9 @@
-import { signInMethods } from "@boberstack/client-runtime/identity";
-import type { SignInMethods, SocialProvider } from "@boberstack/domain/identity/sign-in-methods";
 import { useAtomValue } from "@effect/atom-react";
+import { signInMethods } from "@meeting-assistant/client-runtime/identity";
+import type {
+  SignInMethods,
+  SocialProvider,
+} from "@meeting-assistant/domain/identity/sign-in-methods";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 

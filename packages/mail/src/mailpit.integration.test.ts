@@ -1,5 +1,5 @@
-import { confirmEmail, Mailer } from "@boberstack/core/mail";
 import { assert, describe, layer } from "@effect/vitest";
+import { confirmEmail, Mailer } from "@meeting-assistant/core/mail";
 import { Effect } from "effect";
 
 import { MailpitInbox, MailpitTestLayer } from "./testing/mailpit-test.ts";
@@ -27,7 +27,7 @@ describe("Mailer on Mailpit", () => {
 
         assert.strictEqual(delivered.Subject, "Confirm your email");
         assert.deepStrictEqual(delivered.To, [{ Name: "Ana", Address: "ana@example.com" }]);
-        assert.strictEqual(delivered.From.Address, "noreply@boberstack.test");
+        assert.strictEqual(delivered.From.Address, "noreply@meeting-assistant.test");
         assert.include(delivered.Text, link);
         assert.include(delivered.HTML, link.replaceAll("&", "&amp;"));
       }),

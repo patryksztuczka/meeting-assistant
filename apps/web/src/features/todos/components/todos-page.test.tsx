@@ -1,8 +1,11 @@
-import { clientLayer } from "@boberstack/client-runtime/atom-runtime";
-import { McpClientDirectory, SignInMethodsClient } from "@boberstack/client-runtime/identity";
-import { TodosClient } from "@boberstack/client-runtime/todos";
-import { Todo, TodoId } from "@boberstack/domain/todos/todo";
 import { RegistryProvider } from "@effect/atom-react";
+import { clientLayer } from "@meeting-assistant/client-runtime/atom-runtime";
+import {
+  McpClientDirectory,
+  SignInMethodsClient,
+} from "@meeting-assistant/client-runtime/identity";
+import { TodosClient } from "@meeting-assistant/client-runtime/todos";
+import { Todo, TodoId } from "@meeting-assistant/domain/todos/todo";
 import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { DateTime, Effect, Layer, Ref } from "effect";

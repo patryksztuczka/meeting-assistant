@@ -1,6 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "app_title": "boberstack",
+  "app_title": "meeting-assistant",
   "auth_sign_in_title": "Sign in",
   "auth_sign_in_description": "Welcome back. Use the email and password you signed up with.",
   "auth_email": "Email",

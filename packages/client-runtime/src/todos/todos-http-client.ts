@@ -1,4 +1,4 @@
-import { Api } from "@boberstack/domain/api";
+import { Api } from "@meeting-assistant/domain/api";
 import { Effect, Layer } from "effect";
 import { HttpApiClient } from "effect/http-api";
 

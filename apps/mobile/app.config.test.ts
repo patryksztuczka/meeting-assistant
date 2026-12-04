@@ -16,9 +16,19 @@ describe("appVariant", () => {
 
 describe("appConfig", () => {
   it.each([
-    ["development", "boberstack (dev)", "com.boberstack.app.dev", "boberstack-dev"],
-    ["preview", "boberstack (preview)", "com.boberstack.app.preview", "boberstack-preview"],
-    ["production", "boberstack", "com.boberstack.app", "boberstack"],
+    [
+      "development",
+      "meeting-assistant (dev)",
+      "com.meetingassistant.app.dev",
+      "meeting-assistant-dev",
+    ],
+    [
+      "preview",
+      "meeting-assistant (preview)",
+      "com.meetingassistant.app.preview",
+      "meeting-assistant-preview",
+    ],
+    ["production", "meeting-assistant", "com.meetingassistant.app", "meeting-assistant"],
   ] as const)(
     "gives the %s variant its own name, identifiers and scheme",
     (variant, name, id, scheme) => {

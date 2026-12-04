@@ -1,5 +1,5 @@
 {
-  "name": "@boberstack/ui",
+  "name": "@meeting-assistant/ui",
   "private": true,
   "type": "module",
   "exports": {

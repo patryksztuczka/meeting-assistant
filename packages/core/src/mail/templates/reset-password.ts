@@ -8,7 +8,7 @@ export const resetPassword = (data: AccountMailData): RenderedMail => {
   return {
     subject: "Reset your password",
     html: layout(data.appUrl, {
-      preheader: "Choose a new password for your boberstack account.",
+      preheader: "Choose a new password for your meeting-assistant account.",
       headline: "Reset your password",
       bodyHtml: `Hi ${escapeHtml(data.name)}, someone asked to reset the password for <strong style="color:#141414;">${escapeHtml(data.email)}</strong>. Your current password keeps working until you choose a new one.`,
       action: "Choose a new password",

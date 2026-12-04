@@ -1,5 +1,5 @@
 {
-  "name": "@boberstack/auth",
+  "name": "@meeting-assistant/auth",
   "private": true,
   "type": "module",
   "exports": {
@@ -10,8 +10,8 @@
     "@better-auth/expo": "1.7.14",
     "@better-auth/mcp": "1.7.14",
     "@better-auth/oauth-provider": "1.7.14",
-    "@boberstack/core": "workspace:*",
-    "@boberstack/domain": "workspace:*",
+    "@meeting-assistant/core": "workspace:*",
+    "@meeting-assistant/domain": "workspace:*",
     "alchemy": "catalog:",
     "better-auth": "catalog:",
     "effect": "catalog:"

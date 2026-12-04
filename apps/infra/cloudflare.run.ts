@@ -13,7 +13,7 @@ const StateLayer = Layer.unwrap(
 );
 
 export default Alchemy.Stack(
-  "Boberstack",
+  "MeetingAssistant",
   {
     providers: Cloudflare.providers(),
     state: StateLayer,

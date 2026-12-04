@@ -1,7 +1,7 @@
-import { TodoStore } from "@boberstack/core/todos";
-import { UserId } from "@boberstack/domain/identity/user";
-import { TodoId, TodoTitle } from "@boberstack/domain/todos/todo";
 import { assert, describe, layer } from "@effect/vitest";
+import { TodoStore } from "@meeting-assistant/core/todos";
+import { UserId } from "@meeting-assistant/domain/identity/user";
+import { TodoId, TodoTitle } from "@meeting-assistant/domain/todos/todo";
 import { DateTime, Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
 

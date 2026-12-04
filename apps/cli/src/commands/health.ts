@@ -1,4 +1,4 @@
-import { Api } from "@boberstack/domain/api";
+import { Api } from "@meeting-assistant/domain/api";
 import { Config, Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import { FetchHttpClient } from "effect/http";

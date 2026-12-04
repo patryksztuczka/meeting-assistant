@@ -1,4 +1,4 @@
-import type { SocialProvider } from "@boberstack/domain/identity/sign-in-methods";
+import type { SocialProvider } from "@meeting-assistant/domain/identity/sign-in-methods";
 import { Config, Context, Effect, Layer, Option } from "effect";
 import type { Redacted } from "effect";
 
@@ -28,7 +28,7 @@ export const enabledProviders = (settings: SocialSignInApi): ReadonlyArray<Socia
 ];
 
 export class SocialSignIn extends Context.Service<SocialSignIn, SocialSignInApi>()(
-  "boberstack/auth/SocialSignIn",
+  "meeting-assistant/auth/SocialSignIn",
 ) {
   static readonly layer = (settings: SocialSignInApi) => Layer.succeed(this, settings);
 

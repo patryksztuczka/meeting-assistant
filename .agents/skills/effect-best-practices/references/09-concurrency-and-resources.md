@@ -61,7 +61,7 @@ const pool =
 
 ### conc.callbacks: wrap a callback with `Effect.callback`, never `new Promise`
 
-`new Promise(…)` loses interruption and typed errors (`@boberstack/effect/no-new-promise`). Wrap a callback API with `Effect.callback`, and a Promise API with `Effect.tryPromise`.
+`new Promise(…)` loses interruption and typed errors (`@meeting-assistant/effect/no-new-promise`). Wrap a callback API with `Effect.callback`, and a Promise API with `Effect.tryPromise`.
 
 ## Notes
 

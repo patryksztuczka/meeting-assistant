@@ -1,4 +1,4 @@
-import type { NewTodo } from "@boberstack/domain/todos/todo";
+import type { NewTodo } from "@meeting-assistant/domain/todos/todo";
 import { Option } from "effect";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";

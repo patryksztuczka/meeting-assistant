@@ -225,7 +225,7 @@ describe("toCodeModeHandlers", () => {
         const exit = yield* borrow.pipe(Effect.exit);
 
         assert.strictEqual(Exit.isFailure(exit), true);
-        assert.include(String(exit), "boberstack/capability/testing/Reader");
+        assert.include(String(exit), "meeting-assistant/capability/testing/Reader");
       }),
     );
   });

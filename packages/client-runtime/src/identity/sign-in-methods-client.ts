@@ -1,5 +1,5 @@
-import { Api } from "@boberstack/domain/api";
-import type { SignInMethods } from "@boberstack/domain/identity/sign-in-methods";
+import { Api } from "@meeting-assistant/domain/api";
+import type { SignInMethods } from "@meeting-assistant/domain/identity/sign-in-methods";
 import { Context, Effect, Layer } from "effect";
 import type { Effect as EffectType } from "effect";
 import { HttpApiClient } from "effect/http-api";
@@ -14,7 +14,7 @@ export interface SignInMethodsClientApi {
 export class SignInMethodsClient extends Context.Service<
   SignInMethodsClient,
   SignInMethodsClientApi
->()("boberstack/client-runtime/identity/SignInMethodsClient") {}
+>()("meeting-assistant/client-runtime/identity/SignInMethodsClient") {}
 
 const unavailable = (error: { readonly message: string }) =>
   Effect.fail(new SignInMethodsUnavailableError({ reason: error.message }));

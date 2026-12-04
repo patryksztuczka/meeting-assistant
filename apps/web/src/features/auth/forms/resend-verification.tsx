@@ -1,4 +1,4 @@
-import { Button } from "@boberstack/ui/components/button";
+import { Button } from "@meeting-assistant/ui/components/button";
 import { useState } from "react";
 
 import { m } from "../../../paraglide/messages.js";

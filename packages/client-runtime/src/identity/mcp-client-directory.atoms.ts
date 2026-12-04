@@ -1,4 +1,4 @@
-import type { McpClientId } from "@boberstack/domain/identity/mcp-client";
+import type { McpClientId } from "@meeting-assistant/domain/identity/mcp-client";
 import { Atom } from "effect/reactivity";
 
 import { clientRuntime } from "../atom-runtime/index.ts";

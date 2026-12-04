@@ -1,5 +1,5 @@
 {
-  "name": "@boberstack/core",
+  "name": "@meeting-assistant/core",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,7 +9,7 @@
     "test": "vp test"
   },
   "dependencies": {
-    "@boberstack/domain": "workspace:*",
+    "@meeting-assistant/domain": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

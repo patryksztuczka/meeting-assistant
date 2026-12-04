@@ -1,5 +1,5 @@
-import { Button } from "@boberstack/ui/components/button";
 import { effectTsResolver } from "@hookform/resolvers/effect-ts";
+import { Button } from "@meeting-assistant/ui/components/button";
 import { useState } from "react";
 import { useForm, useFormState } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";

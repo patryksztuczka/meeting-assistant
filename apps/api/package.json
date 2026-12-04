@@ -1,5 +1,5 @@
 {
-  "name": "@boberstack/api",
+  "name": "@meeting-assistant/api",
   "private": true,
   "type": "module",
   "exports": {
@@ -12,14 +12,14 @@
   },
   "dependencies": {
     "@alchemy.run/better-auth": "catalog:",
-    "@boberstack/auth": "workspace:*",
-    "@boberstack/capability": "workspace:*",
-    "@boberstack/core": "workspace:*",
-    "@boberstack/database": "workspace:*",
-    "@boberstack/domain": "workspace:*",
-    "@boberstack/mail": "workspace:*",
     "@effect/platform-node": "catalog:",
     "@effect/sql-pg": "catalog:",
+    "@meeting-assistant/auth": "workspace:*",
+    "@meeting-assistant/capability": "workspace:*",
+    "@meeting-assistant/core": "workspace:*",
+    "@meeting-assistant/database": "workspace:*",
+    "@meeting-assistant/domain": "workspace:*",
+    "@meeting-assistant/mail": "workspace:*",
     "effect": "catalog:",
     "pg": "8.23.1"
   },

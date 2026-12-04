@@ -4,7 +4,7 @@ This file is the repo law for agents and contributors: what the project is for, 
 
 ## Project thesis
 
-`boberstack` is a starting point for a TypeScript product built on Effect v4 end to end: an api that runs as a Node server in a container, a React SPA served by the same server, a Node CLI, and Postgres from any provider, deployed as one Alchemy stack. A Cloudflare Workers host ships as the alternative. The todos and sign-in examples are there to be replaced.
+`meeting-assistant` is a starting point for a TypeScript product built on Effect v4 end to end: an api that runs as a Node server in a container, a React SPA served by the same server, a Node CLI, and Postgres from any provider, deployed as one Alchemy stack. A Cloudflare Workers host ships as the alternative. The todos and sign-in examples are there to be replaced.
 
 It optimises for a codebase an agent can extend without making it worse. Every rule that can be a lint rule, a type or a hook is one, so a mistake fails `pnpm verify` instead of waiting for a reviewer. Rules that cannot be checked live in one place each and are short.
 

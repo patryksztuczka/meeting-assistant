@@ -3,7 +3,7 @@ import type { OxlintConfig } from "vite-plus/lint";
 const skill = ".agents/skills/effect-best-practices/references";
 
 const clientStateMessage =
-  "Client state lives in Effect atoms from @boberstack/client-runtime (root ADR 0010), not React Query.";
+  "Client state lives in Effect atoms from @meeting-assistant/client-runtime (root ADR 0010), not React Query.";
 
 const antiSlopRules = {
   "anti-slop/no-array-filter-map": "error",
@@ -32,10 +32,10 @@ const antiSlopRules = {
 } satisfies OxlintConfig["rules"];
 
 const effectRules = {
-  "@boberstack/effect/branded-ids": "error",
-  "@boberstack/effect/config-in-env-schema": "error",
-  "@boberstack/effect/effect-fn-name": "error",
-  "@boberstack/effect/layer-config-only-in-roots": [
+  "@meeting-assistant/effect/branded-ids": "error",
+  "@meeting-assistant/effect/config-in-env-schema": "error",
+  "@meeting-assistant/effect/effect-fn-name": "error",
+  "@meeting-assistant/effect/layer-config-only-in-roots": [
     "error",
     {
       allow: [
@@ -48,9 +48,9 @@ const effectRules = {
       ],
     },
   ],
-  "@boberstack/effect/layer-naming": "error",
-  "@boberstack/effect/log-literal-message": "error",
-  "@boberstack/effect/module-boundaries": [
+  "@meeting-assistant/effect/layer-naming": "error",
+  "@meeting-assistant/effect/log-literal-message": "error",
+  "@meeting-assistant/effect/module-boundaries": [
     "error",
     {
       sourceRoot: "packages/core/src",
@@ -58,19 +58,19 @@ const effectRules = {
       rootFiles: ["apps/*/src/*"],
     },
   ],
-  "@boberstack/effect/no-decode-sync": "error",
-  "@boberstack/effect/no-domain-adapters": "error",
-  "@boberstack/effect/no-domain-sql": "error",
-  "@boberstack/effect/no-error-instanceof": "error",
-  "@boberstack/effect/no-error-subclass": "error",
-  "@boberstack/effect/no-new-promise": "error",
-  "@boberstack/effect/no-store-fakes": "error",
-  "@boberstack/effect/no-throw-in-effect": "error",
-  "@boberstack/effect/no-try-in-tests": "error",
-  "@boberstack/effect/no-untyped-failure": "error",
-  "@boberstack/effect/redacted-secrets": "error",
-  "@boberstack/effect/retry-requires-while": "error",
-  "@boberstack/effect/run-only-in-entry-points": [
+  "@meeting-assistant/effect/no-decode-sync": "error",
+  "@meeting-assistant/effect/no-domain-adapters": "error",
+  "@meeting-assistant/effect/no-domain-sql": "error",
+  "@meeting-assistant/effect/no-error-instanceof": "error",
+  "@meeting-assistant/effect/no-error-subclass": "error",
+  "@meeting-assistant/effect/no-new-promise": "error",
+  "@meeting-assistant/effect/no-store-fakes": "error",
+  "@meeting-assistant/effect/no-throw-in-effect": "error",
+  "@meeting-assistant/effect/no-try-in-tests": "error",
+  "@meeting-assistant/effect/no-untyped-failure": "error",
+  "@meeting-assistant/effect/redacted-secrets": "error",
+  "@meeting-assistant/effect/retry-requires-while": "error",
+  "@meeting-assistant/effect/run-only-in-entry-points": [
     "error",
     {
       allow: [
@@ -81,26 +81,26 @@ const effectRules = {
       ],
     },
   ],
-  "@boberstack/effect/service-explicit-shape": "error",
-  "@boberstack/effect/service-id-matches-path": [
+  "@meeting-assistant/effect/service-explicit-shape": "error",
+  "@meeting-assistant/effect/service-id-matches-path": [
     "error",
     {
-      prefix: "boberstack/core",
+      prefix: "meeting-assistant/core",
       sourceRoot: "packages/core/src",
       extraRoots: {
-        "packages/*/src": "boberstack/*",
+        "packages/*/src": "meeting-assistant/*",
       },
       idSource: "class",
     },
   ],
-  "@boberstack/effect/tagged-error-naming": ["error", { filePattern: "\\.errors\\.ts$" }],
-  "@boberstack/effect/try-requires-catch": "error",
+  "@meeting-assistant/effect/tagged-error-naming": ["error", { filePattern: "\\.errors\\.ts$" }],
+  "@meeting-assistant/effect/try-requires-catch": "error",
 } satisfies OxlintConfig["rules"];
 
 const testHygieneRules = {
-  "@boberstack/test-hygiene/no-polling-loop-in-tests": "error",
-  "@boberstack/test-hygiene/no-real-time-wait-in-tests": "error",
-  "@boberstack/test-hygiene/no-test-timeout-or-unreasoned-skip": "error",
+  "@meeting-assistant/test-hygiene/no-polling-loop-in-tests": "error",
+  "@meeting-assistant/test-hygiene/no-real-time-wait-in-tests": "error",
+  "@meeting-assistant/test-hygiene/no-test-timeout-or-unreasoned-skip": "error",
   "vitest/no-disabled-tests": "off",
   "vitest/no-focused-tests": "off",
 } satisfies OxlintConfig["rules"];
@@ -111,27 +111,33 @@ const lint = {
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
     { name: "anti-slop-effect", specifier: "./tools/oxlint/anti-slop/effect/index.ts" },
-    { name: "@boberstack/effect", specifier: "./tools/oxlint/boberstack/effect/index.ts" },
     {
-      name: "@boberstack/no-comments",
-      specifier: "./tools/oxlint/boberstack/no-comments/index.ts",
+      name: "@meeting-assistant/effect",
+      specifier: "./tools/oxlint/meeting-assistant/effect/index.ts",
     },
     {
-      name: "@boberstack/suppressions",
-      specifier: "./tools/oxlint/boberstack/suppressions/index.ts",
+      name: "@meeting-assistant/no-comments",
+      specifier: "./tools/oxlint/meeting-assistant/no-comments/index.ts",
     },
     {
-      name: "@boberstack/test-hygiene",
-      specifier: "./tools/oxlint/boberstack/test-hygiene/index.ts",
+      name: "@meeting-assistant/suppressions",
+      specifier: "./tools/oxlint/meeting-assistant/suppressions/index.ts",
     },
-    { name: "@boberstack/frontend", specifier: "./tools/oxlint/boberstack/frontend/index.ts" },
+    {
+      name: "@meeting-assistant/test-hygiene",
+      specifier: "./tools/oxlint/meeting-assistant/test-hygiene/index.ts",
+    },
+    {
+      name: "@meeting-assistant/frontend",
+      specifier: "./tools/oxlint/meeting-assistant/frontend/index.ts",
+    },
   ],
   categories: { correctness: "error" },
   env: { builtin: true, es2024: true },
   rules: {
     ...antiSlopRules,
-    "@boberstack/no-comments/no-comments": "error",
-    "@boberstack/suppressions/require-suppression-reason": "error",
+    "@meeting-assistant/no-comments/no-comments": "error",
+    "@meeting-assistant/suppressions/require-suppression-reason": "error",
     "no-alert": "error",
     "no-debugger": "error",
     "no-unused-vars": "off",
@@ -159,7 +165,7 @@ const lint = {
     {
       files: ["apps/web/src/**"],
       rules: {
-        "@boberstack/frontend/feature-boundaries": [
+        "@meeting-assistant/frontend/feature-boundaries": [
           "error",
           {
             featuresRoot: "apps/web/src/features",
@@ -172,7 +178,7 @@ const lint = {
     {
       files: ["apps/mobile/src/**"],
       rules: {
-        "@boberstack/frontend/feature-boundaries": [
+        "@meeting-assistant/frontend/feature-boundaries": [
           "error",
           {
             featuresRoot: "apps/mobile/src/features",
@@ -180,7 +186,7 @@ const lint = {
             roots: ["apps/mobile/src/runtime.ts"],
           },
         ],
-        "@boberstack/frontend/accessible-controls": "error",
+        "@meeting-assistant/frontend/accessible-controls": "error",
       },
     },
     {

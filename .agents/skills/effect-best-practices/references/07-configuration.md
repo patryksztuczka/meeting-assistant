@@ -7,7 +7,7 @@
 ### config.pair: every configurable layer has `layer(options)` and `layerConfig`
 
 - `layer(options)` takes plain values. Tests use it.
-- `layerConfig` reads `Config.*` and calls `layer(options)`. Only composition roots use it (`@boberstack/effect/layer-config-only-in-roots`): `apps/api/src/server.ts`, `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`, `apps/cli/src/commands/*.ts`, `apps/desktop/src/main.ts`.
+- `layerConfig` reads `Config.*` and calls `layer(options)`. Only composition roots use it (`@meeting-assistant/effect/layer-config-only-in-roots`): `apps/api/src/server.ts`, `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`, `apps/cli/src/commands/*.ts`, `apps/desktop/src/main.ts`.
 
 There is no global config object. A value a module needs from the deployment is a service named after what the module does with it, so the module never sees a variable name.
 
@@ -19,7 +19,7 @@ export interface AuthSettingsApi {
 }
 
 export class AuthSettings extends Context.Service<AuthSettings, AuthSettingsApi>()(
-  "boberstack/auth/AuthSettings",
+  "meeting-assistant/auth/AuthSettings",
 ) {
   static readonly layer = (settings: AuthSettingsApi) => Layer.succeed(AuthSettings, settings);
 
@@ -45,7 +45,7 @@ const TestConfig = ConfigProvider.layer(ConfigProvider.fromUnknown({ BETTER_AUTH
 
 [`.env.schema`](../../../../.env.schema) lists every variable `Config` reads, with its type, whether it is `@sensitive` and whether production requires it. It holds no values: defaults stay in code (`Config.withDefault`), local values go in `.env.local` (gitignored). [varlock](https://varlock.dev) loads and validates them: `pnpm env:check` checks the current environment, and the api's `dev` script and the `apps/infra` scripts run under `varlock run`, so `pnpm dev` and `pnpm run deploy` stop on a missing or malformed value before anything starts. Alchemy's own `.env` loading is off (`--env-file /dev/null`), so varlock is the only loader.
 
-`@boberstack/effect/config-in-env-schema` keeps the code and the schema in step: a `Config` name must be a string literal declared in the schema, and `Config.Redacted` must match `@sensitive`. Adding a variable is two lines: the schema entry and the `Config` read.
+`@meeting-assistant/effect/config-in-env-schema` keeps the code and the schema in step: a `Config` name must be a string literal declared in the schema, and `Config.Redacted` must match `@sensitive`. Adding a variable is two lines: the schema entry and the `Config` read.
 
 ```env
 # @sensitive
@@ -54,7 +54,7 @@ GITHUB_CLIENT_SECRET=
 
 ### config.secrets: secrets are `Config.Redacted`
 
-A redacted value prints as `<redacted>` in logs, spans and error reports. Unwrap it with `Redacted.value` only at the client that needs the raw string. `@boberstack/effect/redacted-secrets` flags a secret-looking key read with `Config.String`.
+A redacted value prints as `<redacted>` in logs, spans and error reports. Unwrap it with `Redacted.value` only at the client that needs the raw string. `@meeting-assistant/effect/redacted-secrets` flags a secret-looking key read with `Config.String`.
 
 ```ts
 const secret = yield * Config.Redacted("BETTER_AUTH_SECRET");

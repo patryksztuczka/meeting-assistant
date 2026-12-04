@@ -2,7 +2,7 @@
 
 **Status:** accepted, 2026-11-09.
 
-boberstack is a template, and the people who start from it host on a VPS, on AWS, GCP or Azure, on Fly, or on Cloudflare. A template whose api only runs as a Cloudflare Worker makes that vendor its first decision and the first thing to rip out.
+meeting-assistant is a template, and the people who start from it host on a VPS, on AWS, GCP or Azure, on Fly, or on Cloudflare. A template whose api only runs as a Cloudflare Worker makes that vendor its first decision and the first thing to rip out.
 
 The api is one Effect program in `apps/api`: `app.layer.ts` composes the routes, the modules, better-auth and the mailer, and takes the SQL client and better-auth's database as layers. `apps/api/src/server.ts` serves it on Node with `NodeHttpServer`, next to the built SPA from `WEB_ROOT`, so browser and api share one origin. `apps/infra/api.Dockerfile` puts that server and `apps/web/dist` in one image. A container image runs on every host on the list, so it is the default.
 

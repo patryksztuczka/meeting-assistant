@@ -1,4 +1,9 @@
-import { defineContract, toHttpApiGroup, toRpcGroup, toToolkit } from "@boberstack/capability";
+import {
+  defineContract,
+  toHttpApiGroup,
+  toRpcGroup,
+  toToolkit,
+} from "@meeting-assistant/capability";
 import { Schema } from "effect";
 import { OpenApi } from "effect/http-api";
 

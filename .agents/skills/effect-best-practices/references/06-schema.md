@@ -46,7 +46,7 @@ SignInOutcome.match(outcome, {
 
 ### schema.ids: every identifier is branded
 
-A field named `*Id` is a branded schema, never a plain `Schema.String` or `Schema.Number` (`@boberstack/effect/branded-ids`).
+A field named `*Id` is a branded schema, never a plain `Schema.String` or `Schema.Number` (`@meeting-assistant/effect/branded-ids`).
 
 ```ts
 export const TodoId = Schema.String.pipe(Schema.brand("TodoId"));
@@ -71,11 +71,11 @@ const row = JSON.parse(text) as TodoRow;
 const row = Schema.decodeUnknownSync(TodoRow)(raw);
 ```
 
-`decodeUnknownSync`, `decodeSync` and `decodeUnknownPromise` are allowed only in scripts and tests (`@boberstack/effect/no-decode-sync`). A type assertion needs a `// SAFETY:` comment naming the invariant (`anti-slop/require-safety-comment-for-type-assertion`); getting around a type is never one.
+`decodeUnknownSync`, `decodeSync` and `decodeUnknownPromise` are allowed only in scripts and tests (`@meeting-assistant/effect/no-decode-sync`). A type assertion needs a `// SAFETY:` comment naming the invariant (`anti-slop/require-safety-comment-for-type-assertion`); getting around a type is never one.
 
 ### schema.sharing: a contract that crosses an app boundary lives in `packages/domain`
 
-Records, ids, wire errors, every contract and its projections (`x.contracts.ts`), the `HttpApi`, and the auth middleware tags live in `packages/domain`. The api implements them, the web app and the CLI call them, and all three validate with the same definition. `packages/domain` imports only `effect` and `@boberstack/capability`, so the browser can bundle it. Why: root ADR 0014.
+Records, ids, wire errors, every contract and its projections (`x.contracts.ts`), the `HttpApi`, and the auth middleware tags live in `packages/domain`. The api implements them, the web app and the CLI call them, and all three validate with the same definition. `packages/domain` imports only `effect` and `@meeting-assistant/capability`, so the browser can bundle it. Why: root ADR 0014.
 
 ### schema.forms: a form validates with the contract's schema
 

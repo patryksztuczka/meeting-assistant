@@ -173,7 +173,7 @@ Keep the folders: the next context goes in the same places. Model it with the `d
 - [ ] Delete the `RpcGroup` projections (`TodosRpcs`) from `packages/domain/src/*/*.contracts.ts`, and `apps/api/src/rpc/`.
 - [ ] Delete `packages/capability/src/rpc.ts`, `rpc.test.ts` and their exports in `packages/capability/src/index.ts`, so knip stays green.
 - [ ] Remove the RPC layer from `app.layer.ts` and the RPC auth middleware from `packages/domain/src/identity/authentication.ts` and `packages/auth/src/authentication.layer.ts`.
-- [ ] Delete the RPC clients (`packages/client-runtime/src/*/*-rpc-client.ts`) and their exports, and the `VITE_TODOS_TRANSPORT` switch in `apps/web/src/runtime.ts`, the transport line on the todos page and the RPC steps in `.agents/skills/verify-web/features/todos.md`, and the note about `TODOS_TRANSPORT` in `tools/oxlint/boberstack/frontend/README.md`.
+- [ ] Delete the RPC clients (`packages/client-runtime/src/*/*-rpc-client.ts`) and their exports, and the `VITE_TODOS_TRANSPORT` switch in `apps/web/src/runtime.ts`, the transport line on the todos page and the RPC steps in `.agents/skills/verify-web/features/todos.md`, and the note about `TODOS_TRANSPORT` in `tools/oxlint/meeting-assistant/frontend/README.md`.
 - [ ] Reword what still names RPC: the transport in root ADR 0010, the "HttpApi and RPC middleware" in `.agents/skills/verify-web/features/auth.md`, and in `AGENTS.md` "projected onto HttpApi, RPC and MCP" and the "Where things go" rows for an operation and a typed api client.
 
 ### MCP
@@ -206,7 +206,7 @@ Keep the folders: the next context goes in the same places. Model it with the `d
 
 - [ ] Delete `packages/auth/`, `packages/domain/src/identity/`, and `packages/client-runtime/src/identity/` and `session/`.
 - [ ] Remove `.middleware(…)` from every `HttpApiGroup` and `RpcGroup`, the projections in `*.contracts.ts` included, and stop reading `CurrentUser` in `apps/api/src/capabilities/`; Todos would then need a new ownership rule (Todos ADR 0001).
-- [ ] Remove `@boberstack/auth` and `@alchemy.run/better-auth` from `apps/api/package.json`, `packages/auth` from `apps/api/tsconfig.json`, and the better-auth wiring from `apps/api/src/app.layer.ts`, `apps/api/src/server.ts` and `apps/infra/src/worker.ts`.
+- [ ] Remove `@meeting-assistant/auth` and `@alchemy.run/better-auth` from `apps/api/package.json`, `packages/auth` from `apps/api/tsconfig.json`, and the better-auth wiring from `apps/api/src/app.layer.ts`, `apps/api/src/server.ts` and `apps/infra/src/worker.ts`.
 - [ ] Add a migration that drops the better-auth tables.
 - [ ] Delete the sign-in features and route guards of `apps/web` and `apps/mobile`, `docs/internals/identity/`, `docs/user/sign-in.md` and `.agents/skills/verify-web/features/auth.md`.
 
@@ -219,14 +219,14 @@ The desktop app serves the web app's build (root ADR 0008), so cutting the web a
 - [ ] In `scripts/dev.mjs`, drop the `web` child and its health check and point the mobile app's `EXPO_PUBLIC_API_URL` at the api URL. In `scripts/dev-ports.mjs`, drop the `web` port and point `AUTH_BASE_URL` at the api. Remove `DEV_WEB_PORT` from `.env.schema`.
 - [ ] Delete `scripts/web-boot.mjs`, the `check:web-boot` script and its step in `.github/workflows/ci.yml`, the `browser` script and the `agent-browser` devDependency.
 - [ ] Delete the `verify-web` skill (`.agents/skills/verify-web/` and its link in `.claude/skills/`). Move its launch step into `verify-mobile`, which borrows it, and replace its mentions in `AGENTS.md`, the playbook and principle skills and `.github/pull_request_template.md` with `verify-mobile`, or with a request against the api when no client is left.
-- [ ] The mobile app imports `@boberstack/ui/beaver`. If it stays, keep what it imports from `packages/ui` and delete the web-only rest (the styles and the shadcn components); otherwise delete `packages/ui/` with its lint scope.
+- [ ] The mobile app imports `@meeting-assistant/ui/beaver`. If it stays, keep what it imports from `packages/ui` and delete the web-only rest (the styles and the shadcn components); otherwise delete `packages/ui/` with its lint scope.
 - [ ] Rewrite the web lines in `docs/operations/development.md` and `deploy.md`, and supersede root ADRs whose decision no longer holds.
 
 ### The desktop app
 
 - [ ] Delete `apps/desktop/`, its reference in the root `tsconfig.json`, and its entries in `tools/oxlint/lint.config.ts` (the `layer-config-only-in-roots` and `run-only-in-entry-points` allow lists and the two overrides that list `apps/desktop/**`).
 - [ ] Remove the `desktop` task and its usage line from `scripts/dev.mjs`, the root `dev:desktop` script, the `DESKTOP_*` variables in `.env.schema`, and `electron` in the `pnpm-workspace.yaml` catalog and `allowBuilds`.
-- [ ] Delete the "Desktop app" section of `docs/operations/development.md` and its mention in `docs/README.md`, the desktop rows in `AGENTS.md`, and the desktop lines in `tools/oxlint/boberstack/effect/README.md` and in references 07, 10 and 13 of the `effect-best-practices` skill. `docs/operations/mobile.md` takes the app icon from `apps/desktop/resources/icon.png`: name another source.
+- [ ] Delete the "Desktop app" section of `docs/operations/development.md` and its mention in `docs/README.md`, the desktop rows in `AGENTS.md`, and the desktop lines in `tools/oxlint/meeting-assistant/effect/README.md` and in references 07, 10 and 13 of the `effect-best-practices` skill. `docs/operations/mobile.md` takes the app icon from `apps/desktop/resources/icon.png`: name another source.
 - [ ] Mark root ADR 0008 superseded.
 
 ### The mobile app
@@ -235,7 +235,7 @@ The desktop app serves the web app's build (root ADR 0008), so cutting the web a
 - [ ] Remove the `mobile` task from `scripts/dev.mjs`, the `metro` port from `scripts/dev-ports.mjs`, the root `dev:mobile` script and the mobile variables in `.env.schema`.
 - [ ] Remove `expo()` and the app schemes from `packages/auth/src/better-auth.ts`, and `@better-auth/expo` from `packages/auth/package.json`.
 - [ ] Delete `docs/operations/mobile.md` and mark root ADR 0009 superseded.
-- [ ] Delete the `verify-mobile` skill (`.agents/skills/verify-mobile/` and its link in `.claude/skills/`), the `agent-device` devDependency and the root `device` script, the `@boberstack/frontend/accessible-controls` rule in `tools/oxlint/`, and the `verify-mobile` lines in `AGENTS.md` and the playbook skills.
+- [ ] Delete the `verify-mobile` skill (`.agents/skills/verify-mobile/` and its link in `.claude/skills/`), the `agent-device` devDependency and the root `device` script, the `@meeting-assistant/frontend/accessible-controls` rule in `tools/oxlint/`, and the `verify-mobile` lines in `AGENTS.md` and the playbook skills.
 
 ## 7. Hosting
 
@@ -243,8 +243,8 @@ Do what the owner chose in step 1. The template ships two hosts; the project kee
 
 Container (not decided, only locally, a server of their own, a cloud that runs containers):
 
-- [ ] Delete `apps/infra/cloudflare.run.ts`, `apps/infra/src/`, the `*:cloudflare` scripts and `@alchemy.run/cloudflare` in `apps/infra/package.json`, `@alchemy.run/cloudflare` in the `pnpm-workspace.yaml` catalog and `workerd` in its `allowBuilds`, `cloudflare.run.ts` and `src` in `apps/infra/tsconfig.json`, `cloudflare.run.ts` in `knip.json`, and `apps/infra/src/worker.ts` in the `layer-config-only-in-roots` allow list of `tools/oxlint/lint.config.ts`, in its rule defaults in `tools/oxlint/boberstack/effect/rules/` and in the valid cases of `layer-config-only-in-roots.test.ts`.
-- [ ] Remove what only the Worker used: `@alchemy.run/better-auth`, `@boberstack/api` and `@boberstack/auth` in `apps/infra/package.json`, and the `references` in `apps/infra/tsconfig.json`. `pnpm check:knip` names them otherwise.
+- [ ] Delete `apps/infra/cloudflare.run.ts`, `apps/infra/src/`, the `*:cloudflare` scripts and `@alchemy.run/cloudflare` in `apps/infra/package.json`, `@alchemy.run/cloudflare` in the `pnpm-workspace.yaml` catalog and `workerd` in its `allowBuilds`, `cloudflare.run.ts` and `src` in `apps/infra/tsconfig.json`, `cloudflare.run.ts` in `knip.json`, and `apps/infra/src/worker.ts` in the `layer-config-only-in-roots` allow list of `tools/oxlint/lint.config.ts`, in its rule defaults in `tools/oxlint/meeting-assistant/effect/rules/` and in the valid cases of `layer-config-only-in-roots.test.ts`.
+- [ ] Remove what only the Worker used: `@alchemy.run/better-auth`, `@meeting-assistant/api` and `@meeting-assistant/auth` in `apps/infra/package.json`, and the `references` in `apps/infra/tsconfig.json`. `pnpm check:knip` names them otherwise.
 - [ ] Delete the Cloudflare section of `docs/operations/deploy.md` and its mention in `docs/README.md`, the line about workerd in root ADR 0013's consequences, and the Worker lines in references 05, 07, 10 and 13 of the `effect-best-practices` skill.
 - [ ] A server of their own: walk the owner through `docs/operations/deploy.md`. The first `pnpm run deploy` waits for the owner's yes (`AGENTS.md`).
 - [ ] A cloud: build it after step 9 as its own change, with the `playbook-feature` skill, before or after the owner's first request as they prefer. The new resource replaces `Docker.Container` in the same change, so the project always has a deploy that works.

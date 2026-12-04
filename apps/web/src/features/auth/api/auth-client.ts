@@ -1,5 +1,5 @@
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
-import type { SocialProvider } from "@boberstack/domain/identity/sign-in-methods";
+import type { SocialProvider } from "@meeting-assistant/domain/identity/sign-in-methods";
 import { createAuthClient } from "better-auth/react";
 
 const client = createAuthClient({

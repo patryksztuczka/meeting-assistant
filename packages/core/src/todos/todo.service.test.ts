@@ -1,6 +1,6 @@
-import { UserId } from "@boberstack/domain/identity/user";
-import { Todo, TodoId, TodoTitle } from "@boberstack/domain/todos/todo";
 import { assert, describe, it } from "@effect/vitest";
+import { UserId } from "@meeting-assistant/domain/identity/user";
+import { Todo, TodoId, TodoTitle } from "@meeting-assistant/domain/todos/todo";
 import { DateTime, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 

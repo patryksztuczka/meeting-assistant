@@ -41,7 +41,7 @@ const Target = Effect.gen(function* () {
 });
 
 export default Alchemy.Stack(
-  "Boberstack",
+  "MeetingAssistant",
   {
     providers: Layer.mergeAll(Docker.providers(), RandomProvider()),
     state: postgresState({ url: Config.Redacted("DATABASE_URL") }),

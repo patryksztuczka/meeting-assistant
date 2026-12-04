@@ -1,5 +1,5 @@
 {
-  "name": "@boberstack/mobile",
+  "name": "@meeting-assistant/mobile",
   "private": true,
   "type": "module",
   "main": "index.ts",
@@ -13,10 +13,10 @@
   },
   "dependencies": {
     "@better-auth/expo": "1.7.14",
-    "@boberstack/client-runtime": "workspace:*",
-    "@boberstack/domain": "workspace:*",
-    "@boberstack/ui": "workspace:*",
     "@effect/atom-react": "catalog:",
+    "@meeting-assistant/client-runtime": "workspace:*",
+    "@meeting-assistant/domain": "workspace:*",
+    "@meeting-assistant/ui": "workspace:*",
     "@react-navigation/native": "7.5.1",
     "@react-navigation/native-stack": "7.21.0",
     "better-auth": "catalog:",

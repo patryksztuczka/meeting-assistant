@@ -16,6 +16,6 @@ We wanted a desktop app without a second front end or a second api. The web app 
 
 ## Considered options
 
-- A custom `boberstack://app` scheme with `/api` forwarded by the main process: the better-auth client refuses the origin, and email links would point at it.
+- A custom `meeting-assistant://app` scheme with `/api` forwarded by the main process: the better-auth client refuses the origin, and email links would point at it.
 - A made-up `https://app.boberstack.invalid` origin: callback URLs fail better-auth's trusted-origin check and the links in emails lead nowhere.
 - Loading the deployed URL straight from the network: no window without a connection, and every release of the web app changes the desktop app under the user.

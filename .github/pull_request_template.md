@@ -29,7 +29,7 @@ the Markdown it prints, or drag them into this description. Put screenshots in a
 the left and after on the right, one row per screen. Never commit them. Show synthetic data
 only. Example:
 
-$ pnpm --filter @boberstack/api test
+$ pnpm --filter @meeting-assistant/api test
       Tests  6 passed (6)
 $ verify-web: added two todos in a row, both listed -> before/after screenshots below
 $ pnpm test:integration: inconclusive, Docker was not running

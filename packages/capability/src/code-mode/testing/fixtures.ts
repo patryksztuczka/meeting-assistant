@@ -7,7 +7,7 @@ import { NotFoundError, ReadFailedError, StorageBudgetExceededError } from "./fi
 export class Greeter extends Context.Service<
   Greeter,
   { readonly greet: (name: string) => Effect.Effect<string> }
->()("boberstack/capability/code-mode/testing/Greeter") {
+>()("meeting-assistant/capability/code-mode/testing/Greeter") {
   static readonly layer = Layer.succeed(
     Greeter,
     Greeter.of({ greet: (name) => Effect.succeed(`hello ${name}`) }),
@@ -100,7 +100,7 @@ export class ProbeActivity extends Context.Service<
     readonly around: <A, E, R>(run: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
     readonly read: (reset: boolean) => Effect.Effect<Activity>;
   }
->()("boberstack/capability/code-mode/testing/ProbeActivity") {
+>()("meeting-assistant/capability/code-mode/testing/ProbeActivity") {
   static readonly layer = Layer.effect(
     ProbeActivity,
     Effect.gen(function* () {
@@ -167,7 +167,7 @@ export const probeMetrics = implement(
 export class ProgramStorage extends Context.Service<
   ProgramStorage,
   { readonly budget: number; readonly label: string }
->()("boberstack/capability/code-mode/testing/ProgramStorage") {}
+>()("meeting-assistant/capability/code-mode/testing/ProgramStorage") {}
 
 export const storage = implement(
   defineContract("storage", {

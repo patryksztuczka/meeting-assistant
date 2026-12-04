@@ -53,7 +53,7 @@ export const layout = (appUrl: string, content: LayoutContent) => {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
 <tr><td style="padding:0 0 40px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="left" valign="middle"><img src="${escapeHtml(assetUrl(appUrl, "wordmark.png"))}" width="132" height="22" alt="boberstack." style="display:block;border:0;"></td>
+<td align="left" valign="middle"><img src="${escapeHtml(assetUrl(appUrl, "wordmark.png"))}" width="132" height="22" alt="meeting-assistant." style="display:block;border:0;"></td>
 <td align="right" valign="middle"><img src="${escapeHtml(assetUrl(appUrl, "beaver-head.png"))}" width="40" height="40" alt="" style="display:block;border:0;"></td>
 </tr></table>
 </td></tr>

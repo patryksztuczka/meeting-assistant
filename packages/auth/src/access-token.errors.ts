@@ -1,4 +1,4 @@
-import { UserId } from "@boberstack/domain/identity/user";
+import { UserId } from "@meeting-assistant/domain/identity/user";
 import { Schema } from "effect";
 
 export class InvalidAccessTokenError extends Schema.TaggedError<

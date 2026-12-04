@@ -1,5 +1,5 @@
 import { createResourceServerChallenge } from "@better-auth/oauth-provider";
-import { CurrentUser } from "@boberstack/domain/identity/current-user";
+import { CurrentUser } from "@meeting-assistant/domain/identity/current-user";
 import { APIError } from "better-auth/api";
 import { parseAccessTokenAuthorization } from "better-auth/oauth2";
 import { Effect, Option } from "effect";

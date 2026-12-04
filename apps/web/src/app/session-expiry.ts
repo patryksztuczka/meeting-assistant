@@ -1,5 +1,5 @@
-import { onSessionExpired } from "@boberstack/client-runtime/session";
 import { RegistryContext } from "@effect/atom-react";
+import { onSessionExpired } from "@meeting-assistant/client-runtime/session";
 import { useContext, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 

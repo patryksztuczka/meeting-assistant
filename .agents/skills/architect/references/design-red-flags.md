@@ -30,7 +30,7 @@ An agent copies whichever way it finds first, so both ways keep gaining callers.
 
 ## Importable internals
 
-If a caller can import a module's internals, an agent will. Modules and contexts are imported through their `index.ts`, and a web feature exports from its `index.ts`; `@boberstack/effect/module-boundaries` refuses the rest. Do not design around a deep import.
+If a caller can import a module's internals, an agent will. Modules and contexts are imported through their `index.ts`, and a web feature exports from its `index.ts`; `@meeting-assistant/effect/module-boundaries` refuses the rest. Do not design around a deep import.
 
 ## Hand-synced list
 

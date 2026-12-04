@@ -1,5 +1,5 @@
 {
-  "name": "@boberstack/desktop",
+  "name": "@meeting-assistant/desktop",
   "private": true,
   "type": "module",
   "main": "dist/main.cjs",

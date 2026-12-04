@@ -1,13 +1,13 @@
-import { createTodo, todos } from "@boberstack/client-runtime/todos";
-import { Button } from "@boberstack/ui/components/button";
+import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { createTodo, todos } from "@meeting-assistant/client-runtime/todos";
+import { Button } from "@meeting-assistant/ui/components/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@boberstack/ui/components/card";
-import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react";
+} from "@meeting-assistant/ui/components/card";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 

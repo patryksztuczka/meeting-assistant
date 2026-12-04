@@ -77,7 +77,7 @@ describe("toToolkitHandlers", () => {
         const exit = yield* borrow(BookId.make("dune")).pipe(Effect.exit);
 
         assert.isTrue(Exit.isFailure(exit));
-        assert.include(String(exit), "boberstack/capability/testing/Reader");
+        assert.include(String(exit), "meeting-assistant/capability/testing/Reader");
       }),
     );
   });

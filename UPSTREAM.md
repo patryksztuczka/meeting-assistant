@@ -1,6 +1,6 @@
 # Inspired by rat-stack
 
-[rat-stack](https://github.com/joelhooks/rat-stack) by Joel Hooks, MIT, is the biggest inspiration for boberstack. Its license is reproduced below.
+[rat-stack](https://github.com/joelhooks/rat-stack) by Joel Hooks, MIT, is the biggest inspiration for meeting-assistant. Its license is reproduced below.
 
 Much of the project's shape comes from it: services in `packages/core` with each adapter in its own package, one contract per operation projected onto every transport, code mode for AI assistants, and the `no-comments` lint rule. `packages/capability` keeps parts of rat-stack's code, adapted for this repository. Root ADRs 0014 and 0015 record how it differs.
 

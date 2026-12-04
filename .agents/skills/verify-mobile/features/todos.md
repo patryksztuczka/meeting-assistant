@@ -8,7 +8,7 @@ Code: `apps/mobile/src/features/welcome/`, `apps/mobile/src/features/auth/`, `ap
 
 ## How to reach it
 
-Open `com.boberstack.app.dev` with `--metro-port`, `--launch-url` and `--relaunch` (SKILL.md, step 3). On the welcome screen press `id="welcome-sign-in"`, then fill `id="sign-in-email"` and `id="sign-in-password"` with `demo@example.com` / `demo12345` and press `id="sign-in-submit"`. Dismiss "Save Password?" if iOS asks. The todos screen is up when `id="new-todo-title"` is.
+Open `com.meetingassistant.app.dev` with `--metro-port`, `--launch-url` and `--relaunch` (SKILL.md, step 3). On the welcome screen press `id="welcome-sign-in"`, then fill `id="sign-in-email"` and `id="sign-in-password"` with `demo@example.com` / `demo12345` and press `id="sign-in-submit"`. Dismiss "Save Password?" if iOS asks. The todos screen is up when `id="new-todo-title"` is.
 
 ## Drive
 

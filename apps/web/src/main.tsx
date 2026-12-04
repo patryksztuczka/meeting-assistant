@@ -1,6 +1,6 @@
 import "@fontsource-variable/archivo/wdth.css";
 import "@fontsource-variable/jetbrains-mono";
-import "@boberstack/ui/globals.css";
+import "@meeting-assistant/ui/globals.css";
 import { RegistryProvider } from "@effect/atom-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

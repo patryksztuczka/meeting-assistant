@@ -236,7 +236,7 @@ const runShell = (source: RendererSource, icon: string) =>
     yield* Deferred.await(quitRequested);
   }).pipe(Effect.scoped);
 
-const APP_NAME = "boberstack";
+const APP_NAME = "meeting-assistant";
 
 const program = Effect.gen(function* () {
   const path = yield* Path.Path;

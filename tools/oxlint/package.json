@@ -1,16 +1,16 @@
 {
-  "name": "@boberstack/oxlint-plugins",
+  "name": "@meeting-assistant/oxlint-plugins",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "exports": {
     "./anti-slop": "./anti-slop/index.ts",
     "./anti-slop-effect": "./anti-slop/effect/index.ts",
-    "./effect": "./boberstack/effect/index.ts",
-    "./no-comments": "./boberstack/no-comments/index.ts",
-    "./suppressions": "./boberstack/suppressions/index.ts",
-    "./test-hygiene": "./boberstack/test-hygiene/index.ts",
-    "./frontend": "./boberstack/frontend/index.ts",
+    "./effect": "./meeting-assistant/effect/index.ts",
+    "./no-comments": "./meeting-assistant/no-comments/index.ts",
+    "./suppressions": "./meeting-assistant/suppressions/index.ts",
+    "./test-hygiene": "./meeting-assistant/test-hygiene/index.ts",
+    "./frontend": "./meeting-assistant/frontend/index.ts",
     "./lint.config": "./lint.config.ts"
   },
   "scripts": {

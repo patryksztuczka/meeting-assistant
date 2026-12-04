@@ -1,5 +1,5 @@
 // @effect-diagnostics globalRandom:off -- the glance and blink timing is decorative jitter in a React effect, not Effect code
-import { BEAVER_LOOK_REACH } from "@boberstack/ui/beaver";
+import { BEAVER_LOOK_REACH } from "@meeting-assistant/ui/beaver";
 import { useEffect, useRef, useState } from "react";
 
 import { m } from "../../../paraglide/messages.js";

@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 
 import { repositoryRoot } from "./dev-ports.mjs";
 
-const IMAGE = "boberstack-api:check";
+const IMAGE = "meeting-assistant-api:check";
 
 const POSTGRES_IMAGE = "postgres:17-alpine";
 

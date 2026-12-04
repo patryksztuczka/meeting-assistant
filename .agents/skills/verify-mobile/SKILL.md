@@ -25,7 +25,7 @@ Take a `Shutdown` iPhone, or the `Booted` one only when no other checkout runs t
 pnpm dev:mobile -- --device "iPhone 18 Pro"
 ```
 
-The first run generates `apps/mobile/ios`, installs the pods and compiles for several minutes. It is ready when the log prints `Installing on` and `Opening on` the simulator. A later run only starts Metro. A new native dependency or a change to `app.config.ts` needs `pnpm --filter @boberstack/mobile exec expo prebuild --clean` first ([mobile.md](../../../docs/operations/mobile.md)).
+The first run generates `apps/mobile/ios`, installs the pods and compiles for several minutes. It is ready when the log prints `Installing on` and `Opening on` the simulator. A later run only starts Metro. A new native dependency or a change to `app.config.ts` needs `pnpm --filter @meeting-assistant/mobile exec expo prebuild --clean` first ([mobile.md](../../../docs/operations/mobile.md)).
 
 ## 2. Doctor
 
@@ -48,11 +48,11 @@ Give the run its own session and point it at this checkout's Metro, so the app l
 
 ```sh
 METRO="$(node -p 'require("./.dev/state.json").ports.metro')"
-LAUNCH="exp+boberstack://?__expo_url=http%3A%2F%2Flocalhost%3A$METRO&__expo_disable_fab=1&__expo_disable_onboarding=1"
+LAUNCH="exp+meeting-assistant://?__expo_url=http%3A%2F%2Flocalhost%3A$METRO&__expo_disable_fab=1&__expo_disable_onboarding=1"
 SESSION="verify-mobile-$(basename "$PWD")"
 EVIDENCE="$PWD/.scratch/evidence"
 
-pnpm -s device open com.boberstack.app.dev --platform ios --device "iPhone 18 Pro" --session "$SESSION" --metro-port "$METRO" --launch-url "$LAUNCH" --relaunch
+pnpm -s device open com.meetingassistant.app.dev --platform ios --device "iPhone 18 Pro" --session "$SESSION" --metro-port "$METRO" --launch-url "$LAUNCH" --relaunch
 pnpm -s device press 'id="welcome-sign-in"' --session "$SESSION" --settle
 pnpm -s device fill 'id="sign-in-email"' "demo@example.com" --session "$SESSION" --settle
 pnpm -s device fill 'id="sign-in-password"' "demo12345" --session "$SESSION" --settle
@@ -67,7 +67,7 @@ Then open the feature file for what you changed and follow its steps:
 
 - [features/todos.md](features/todos.md): sign in, add, toggle, remove, sign out
 
-Select controls by `id="<testID>"`. Every control in `apps/mobile/src` has one (the `@boberstack/frontend/accessible-controls` lint rule, [mobile.md](../../../docs/operations/mobile.md#accessibility-and-test-ids)); read them from the screen's source or from `snapshot -i`. A ref like `@e3` comes from your own latest snapshot and goes stale after every change on the screen. Every relaunch needs the same `--metro-port` and `--launch-url`. After a JavaScript change, `pnpm -s device metro reload --session "$SESSION"` loads it without a rebuild.
+Select controls by `id="<testID>"`. Every control in `apps/mobile/src` has one (the `@meeting-assistant/frontend/accessible-controls` lint rule, [mobile.md](../../../docs/operations/mobile.md#accessibility-and-test-ids)); read them from the screen's source or from `snapshot -i`. A ref like `@e3` comes from your own latest snapshot and goes stale after every change on the screen. Every relaunch needs the same `--metro-port` and `--launch-url`. After a JavaScript change, `pnpm -s device metro reload --session "$SESSION"` loads it without a rebuild.
 
 Drive it like a user, not like a test. Type into the field, tap the button, wait for what a person would see (`wait 'id="..."'` or `wait text "..."`, not a sleep). Do the thing twice when the feature file says so. A red box or a LogBox warning over the app is a finding: take `screenshot --overlay-refs`, then `react-native dismiss-overlay`, and report it.
 

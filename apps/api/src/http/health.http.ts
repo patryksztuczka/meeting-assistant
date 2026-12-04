@@ -1,4 +1,4 @@
-import { Api } from "@boberstack/domain/api";
+import { Api } from "@meeting-assistant/domain/api";
 import { Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 

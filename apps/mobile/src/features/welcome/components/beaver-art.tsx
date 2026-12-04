@@ -1,5 +1,5 @@
-import { BEAVER_ART, BEAVER_SIZE } from "@boberstack/ui/beaver";
-import type { BeaverAttributes, BeaverNode, BeaverPart } from "@boberstack/ui/beaver";
+import { BEAVER_ART, BEAVER_SIZE } from "@meeting-assistant/ui/beaver";
+import type { BeaverAttributes, BeaverNode, BeaverPart } from "@meeting-assistant/ui/beaver";
 import { useId } from "react";
 import type { ReactNode } from "react";
 import Animated from "react-native-reanimated";

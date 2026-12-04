@@ -7,8 +7,8 @@ import { DbCommand } from "./commands/db.ts";
 import { HealthCommand } from "./commands/health.ts";
 import { OpenApiCommand } from "./commands/openapi.ts";
 
-Command.make("boberstack").pipe(
-  Command.withDescription("boberstack command line"),
+Command.make("meeting-assistant").pipe(
+  Command.withDescription("meeting-assistant command line"),
   Command.withSubcommands([DbCommand, OpenApiCommand, HealthCommand]),
   Command.run({ version: "0.0.0" }),
   Effect.provide(NodeServices.layer),

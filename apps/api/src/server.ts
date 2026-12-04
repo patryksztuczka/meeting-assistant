@@ -2,10 +2,10 @@
 import { createServer } from "node:http";
 
 import { Postgres as AuthPostgres } from "@alchemy.run/better-auth/Postgres";
-import { Auth } from "@boberstack/auth";
-import { layerSubprocess } from "@boberstack/capability/code-mode";
 import { NodeHttpServer, NodeRuntime, NodeServices } from "@effect/platform-node";
 import { PgClient } from "@effect/sql-pg";
+import { Auth } from "@meeting-assistant/auth";
+import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
 import { Config, Effect, Layer, Option } from "effect";
 import { HttpServer, HttpServerRequest, HttpStaticServer } from "effect/http";
 

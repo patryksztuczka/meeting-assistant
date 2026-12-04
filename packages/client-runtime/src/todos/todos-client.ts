@@ -1,6 +1,6 @@
-import { UnauthorizedError } from "@boberstack/domain/identity/authentication.errors";
-import type { NewTodo, Todo, TodoId, TodoPatch } from "@boberstack/domain/todos/todo";
-import type { TodoNotFoundError } from "@boberstack/domain/todos/todo.errors";
+import { UnauthorizedError } from "@meeting-assistant/domain/identity/authentication.errors";
+import type { NewTodo, Todo, TodoId, TodoPatch } from "@meeting-assistant/domain/todos/todo";
+import type { TodoNotFoundError } from "@meeting-assistant/domain/todos/todo.errors";
 import { Context, Effect, Schema } from "effect";
 
 import { SessionExpiry } from "../session/index.ts";
@@ -19,7 +19,7 @@ export interface TodosClientApi {
 }
 
 export class TodosClient extends Context.Service<TodosClient, TodosClientApi>()(
-  "boberstack/client-runtime/todos/TodosClient",
+  "meeting-assistant/client-runtime/todos/TodosClient",
 ) {}
 
 const isUnauthorized = Schema.is(UnauthorizedError);

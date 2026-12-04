@@ -37,7 +37,7 @@ pnpm run deploy      # plain `pnpm deploy` is a pnpm built-in
 
 The deploy builds every package, applies `packages/database/migrations/` to `DATABASE_URL` with `cli db migrate` (root ADR 0011), then runs `alchemy deploy` on `apps/infra/alchemy.run.ts`. The stack generates better-auth's signing secret, builds `apps/infra/api.Dockerfile` and starts the container with `restart: unless-stopped`. It passes the container `DATABASE_URL`, the generated `AUTH_SECRET`, and the `AUTH_*`, `MAIL_*`, `GITHUB_*` and `GOOGLE_*` variables that are set. No secret goes in a committed file.
 
-`pnpm --filter @boberstack/infra run destroy` removes the container and the image.
+`pnpm --filter @meeting-assistant/infra run destroy` removes the container and the image.
 
 ### Another cloud
 
@@ -50,16 +50,16 @@ The image runs anywhere containers run. To deploy it to a cloud, replace `Docker
 Once per machine, add the provider to an Alchemy profile:
 
 ```sh
-pnpm --filter @boberstack/infra exec alchemy profile edit --add Cloudflare
+pnpm --filter @meeting-assistant/infra exec alchemy profile edit --add Cloudflare
 ```
 
 In CI, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead. Set `DATABASE_URL` as for the container. Then:
 
 ```sh
-pnpm --filter @boberstack/infra run deploy:cloudflare
+pnpm --filter @meeting-assistant/infra run deploy:cloudflare
 ```
 
-`pnpm --filter @boberstack/infra run dev:cloudflare` runs the Worker locally with `alchemy dev`, in place of the Node server `pnpm dev` starts. When a project keeps only the Cloudflare host, `keep-or-cut` makes these the plain `dev`, `deploy` and `destroy` scripts, so `pnpm dev` and `pnpm run deploy` use them.
+`pnpm --filter @meeting-assistant/infra run dev:cloudflare` runs the Worker locally with `alchemy dev`, in place of the Node server `pnpm dev` starts. When a project keeps only the Cloudflare host, `keep-or-cut` makes these the plain `dev`, `deploy` and `destroy` scripts, so `pnpm dev` and `pnpm run deploy` use them.
 
 ## Before a deploy
 

@@ -30,7 +30,7 @@ pnpm dlx wrangler@4.156.0 login
 pnpm -s pr-evidence setup
 ```
 
-It creates the bucket `boberstack-pr-evidence`, opens its `r2.dev` address and sets the lifecycle rule, then prints the address. Running it again changes nothing. `pnpm init:project` renames the bucket with the project.
+It creates the bucket `meeting-assistant-pr-evidence`, opens its `r2.dev` address and sets the lifecycle rule, then prints the address. Running it again changes nothing. `pnpm init:project` renames the bucket with the project.
 
 Then each person or agent that uploads:
 
@@ -45,4 +45,4 @@ brew install ffmpeg
 
 To keep the drag-and-drop workflow instead, delete `.agents/skills/file-pr/scripts/`, the `pr-evidence` script in `package.json`, this page, and the `pr-evidence` lines in the `file-pr` and `verify-web` skills, `AGENTS.md`, `docs/README.md`, the `keep-or-cut` skill and `.github/pull_request_template.md`.
 
-To delete a bucket you set up, empty and delete `boberstack-pr-evidence` in the Cloudflare dashboard under R2.
+To delete a bucket you set up, empty and delete `meeting-assistant-pr-evidence` in the Cloudflare dashboard under R2.

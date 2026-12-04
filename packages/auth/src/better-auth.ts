@@ -1,9 +1,9 @@
 import { BetterAuth } from "@alchemy.run/better-auth";
 import { expo } from "@better-auth/expo";
 import { mcp } from "@better-auth/mcp";
-import { confirmEmail, Mailer, resetPassword } from "@boberstack/core/mail";
-import type { MailerApi } from "@boberstack/core/mail";
-import { User, UserId } from "@boberstack/domain/identity/user";
+import { confirmEmail, Mailer, resetPassword } from "@meeting-assistant/core/mail";
+import type { MailerApi } from "@meeting-assistant/core/mail";
+import { User, UserId } from "@meeting-assistant/domain/identity/user";
 import { RuntimeContext } from "alchemy";
 import { getDpopJktFromPayload, verifyJwsAccessToken } from "better-auth/oauth2";
 import { jwt } from "better-auth/plugins";
@@ -41,7 +41,11 @@ const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
 
 const RESET_LINK_SECONDS = 60 * 60;
 
-const MOBILE_APP_ORIGINS = ["boberstack://", "boberstack-dev://", "boberstack-preview://"];
+const MOBILE_APP_ORIGINS = [
+  "meeting-assistant://",
+  "meeting-assistant-dev://",
+  "meeting-assistant-preview://",
+];
 
 const trustedOriginsFrom = (value: string) => [
   ...MOBILE_APP_ORIGINS,
@@ -209,7 +213,7 @@ const makeAuth = Effect.fnUntraced(function* (secretOption: AuthSecretOption) {
 });
 
 export class Auth extends Context.Service<Auth, Effect.Success<ReturnType<typeof makeAuth>>>()(
-  "boberstack/auth/Auth",
+  "meeting-assistant/auth/Auth",
 ) {
   static readonly layer = Layer.effect(this, makeAuth({}));
 

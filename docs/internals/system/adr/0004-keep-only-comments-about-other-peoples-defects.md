@@ -15,7 +15,7 @@ A vendor workaround is the one reason that belongs at the line. The code looks w
 
 ## Enforcement
 
-`@boberstack/no-comments/no-comments` in `tools/oxlint/boberstack/no-comments` reports every other comment in TypeScript and JavaScript. It offers the removal as a suggestion, not an autofix, so a fix run never deletes a reason that has no home yet.
+`@meeting-assistant/no-comments/no-comments` in `tools/oxlint/meeting-assistant/no-comments` reports every other comment in TypeScript and JavaScript. It offers the removal as a suggestion, not an autofix, so a fix run never deletes a reason that has no home yet.
 
 ## Cost
 

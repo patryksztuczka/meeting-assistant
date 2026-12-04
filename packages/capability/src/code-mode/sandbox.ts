@@ -42,7 +42,7 @@ export class Sandbox extends Context.Service<
       limits?: SandboxLimits,
     ) => Effect.Effect<SandboxRun, SandboxError>;
   }
->()("boberstack/capability/code-mode/Sandbox") {}
+>()("meeting-assistant/capability/code-mode/Sandbox") {}
 
 const checkLimit = (name: string, value: number | undefined): number | undefined => {
   if (value !== undefined && !(Number.isSafeInteger(value) && value >= 0)) {

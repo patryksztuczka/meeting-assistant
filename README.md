@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="apps/web/src/assets/beaver-animated.svg?v=9451bd7e" width="220" alt="The boberstack beaver: a beaver in an orange hard hat carrying a stack of logs on its shoulder">
+  <img src="apps/web/src/assets/beaver-animated.svg?v=9451bd7e" width="220" alt="The meeting-assistant beaver: a beaver in an orange hard hat carrying a stack of logs on its shoulder">
 </p>
 
-<h1 align="center">boberstack</h1>
+<h1 align="center">meeting-assistant</h1>
 
 <p align="center">
   <strong>Mistakes stop at the dam. </strong><br>
@@ -59,9 +59,9 @@ A part you cut can come back later: the skill at that template commit lists ever
 
 ## Thanks
 
-boberstack is my own starter, grown one need at a time, and it borrows from people who got there first:
+meeting-assistant is my own starter, grown one need at a time, and it borrows from people who got there first:
 
-- [rat-stack](https://github.com/joelhooks/rat-stack) by Joel Hooks: the biggest inspiration for boberstack. See [`UPSTREAM.md`](UPSTREAM.md).
+- [rat-stack](https://github.com/joelhooks/rat-stack) by Joel Hooks: the biggest inspiration for meeting-assistant. See [`UPSTREAM.md`](UPSTREAM.md).
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan: the principle, playbook and review skills in `.agents/skills/` started there. See [`.agents/skills/UPSTREAM.md`](.agents/skills/UPSTREAM.md).
 - [anti-slop](https://github.com/dmmulroy/anti-slop) by Dillon Mulroy: the `anti-slop` lint rules. See [`tools/oxlint/anti-slop/UPSTREAM.md`](tools/oxlint/anti-slop/UPSTREAM.md).
 

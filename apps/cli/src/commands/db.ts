@@ -1,6 +1,6 @@
-import { sqlFileMigrations } from "@boberstack/database";
 import { NodeServices } from "@effect/platform-node";
 import { PgClient } from "@effect/sql-pg";
+import { sqlFileMigrations } from "@meeting-assistant/database";
 import { Config, Console, Effect, Layer, Redacted } from "effect";
 import { Command } from "effect/cli";
 import { Migrator } from "effect/sql";

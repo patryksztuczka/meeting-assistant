@@ -1,4 +1,4 @@
-import { BEAVER_LOOK_REACH } from "@boberstack/ui/beaver";
+import { BEAVER_LOOK_REACH } from "@meeting-assistant/ui/beaver";
 import { describe, expect, it } from "vite-plus/test";
 
 import { followTilt, glanceAt, gravityFrom, lookFromTilt } from "./tilt.ts";

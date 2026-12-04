@@ -1,6 +1,6 @@
-import { HttpAuthenticationLayer } from "@boberstack/auth";
-import { toHttpApiHandlers } from "@boberstack/capability";
-import { Api } from "@boberstack/domain/api";
+import { HttpAuthenticationLayer } from "@meeting-assistant/auth";
+import { toHttpApiHandlers } from "@meeting-assistant/capability";
+import { Api } from "@meeting-assistant/domain/api";
 import { Layer } from "effect";
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api";
 
