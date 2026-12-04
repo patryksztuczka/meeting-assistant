@@ -19,28 +19,55 @@ export {
 
 export type { MailboxMessage, Observed, Receipt, Step, StepInput } from "./bot-session-machine.ts";
 
+export { BotPolicyStore } from "./bot-policy.store.ts";
+
+export type { BotPolicyStoreApi } from "./bot-policy.store.ts";
+
 export { BotSessionMailbox } from "./bot-session-mailbox.ts";
 
 export type { BotSessionMailboxApi } from "./bot-session-mailbox.ts";
+
+export {
+  CalendarPlan,
+  MeetingStanding,
+  NotAMeetingReason,
+  PlannedAttendee,
+  PlannedStanding,
+} from "./calendar-plan.ts";
+
+export type { PlanInput } from "./calendar-plan.ts";
 
 export { BotSessionRules, MeetingStore } from "./meeting.store.ts";
 
 export type {
   AdHocSend,
+  ApplyPlanResult,
   BotSessionRecord,
   BotSessionWithHistory,
+  CalendarBotSession,
+  CalendarMeetingBotSession,
+  CalendarOrigin,
+  CalendarPlanState,
+  CalendarPlanWrite,
+  CalendarTarget,
   CommitResult,
   HistoryEntryRecord,
+  LatestBotSession,
   MeetingRange,
   MeetingRecord,
   MeetingStoreApi,
+  PlanApplied,
+  PlanBaseRecord,
+  PlanBasis,
   SentBot,
   SessionChange,
+  StoredCalendarMeeting,
 } from "./meeting.store.ts";
 
 export {
   BotSessionUnavailableError,
   BotStartError,
+  MeetingPlanConflictError,
   RecordingPartRejectedError,
   RecordingReadError,
   RecordingStoppedPublishError,
@@ -49,12 +76,11 @@ export {
 
 export { MeetingsService } from "./meetings.service.ts";
 
-export type {
-  BotSessionSnapshot,
-  LatestBotSession,
-  MeetingAccess,
-  MeetingsServiceApi,
-} from "./meetings.service.ts";
+export type { BotSessionSnapshot, MeetingAccess, MeetingsServiceApi } from "./meetings.service.ts";
+
+export { PreJoinCheck } from "./pre-join-check.ts";
+
+export type { PreJoinCheckApi } from "./pre-join-check.ts";
 
 export { RecordingArchive, RecordingPart } from "./recording-archive.ts";
 

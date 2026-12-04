@@ -56,6 +56,7 @@ const botSession = (
     leaveRules: leaveRulesOf(defaultOrganizationPolicy),
   },
   meetingEndsAt: Option.none(),
+  target: Option.none(),
   scheduledFor: at(createdAt),
   recordingStartedAt: Option.none(),
   recordingEndedAt: Option.none(),
@@ -86,6 +87,7 @@ const recording = botSession(secondSessionId, "recording", "09:40", [
 
 const meeting = (botSessions: ReadonlyArray<BotSessionWithHistory>): MeetingRecord => ({
   id: meetingId,
+  calendar: Option.none(),
   ownerId: ana.id,
   link,
   platform: "meet",

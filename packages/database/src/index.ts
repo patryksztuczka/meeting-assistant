@@ -1,3 +1,5 @@
+export { BotPolicyRepositoryLayer } from "./bot-policy.repository.ts";
+
 export { CalendarRepositoryLayer } from "./calendar.repository.ts";
 
 export { MeetingRepositoryLayer } from "./meeting.repository.ts";

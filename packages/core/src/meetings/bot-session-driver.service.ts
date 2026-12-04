@@ -161,6 +161,7 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
           StopBot: () => runner.stop,
           KillBot: () => runner.kill,
           RequestTranscription: () => requestTranscription(memory, now),
+          CheckCalendar: () => Effect.void,
         });
 
       const receive = Effect.fn("BotSessionDriver.receive")(function* (message: BotSessionMessage) {

@@ -58,6 +58,12 @@ const sentences: Record<HistoryReason, (entry: Entry, rules: BotSessionRules) =>
   transcription_failed: ({ detail }) => withDetail("The Transcript could not be made", detail),
   transcription_timeout: () =>
     `The Transcript was not ready within ${formatDuration(botSessionTiming.transcriptionTimeout)}, so it was given up.`,
+  calendar_scheduled: () => "Notetaker scheduled from the calendar.",
+  calendar_updated: () => "The calendar changed the Meeting Link or the Notetaker's name.",
+  meeting_cancelled: () => "The meeting was cancelled in the calendar.",
+  no_longer_a_meeting: () => "The calendar event no longer has a meeting the Notetaker can join.",
+  skipped: () => "The Owner skipped this meeting.",
+  bot_policy: () => "The Owner's Bot Policy sends no Notetaker to this meeting.",
 };
 
 const transcriptComing = (state: BotSessionState, sentence: string): string =>

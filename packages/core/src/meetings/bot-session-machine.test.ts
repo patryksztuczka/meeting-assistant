@@ -37,6 +37,7 @@ const session = (overrides: Partial<BotSessionRecord> = {}): BotSessionRecord =>
     leaveRules: leaveRulesOf(defaultOrganizationPolicy),
   },
   meetingEndsAt: Option.none(),
+  target: Option.none(),
   scheduledFor: at("10:00"),
   recordingStartedAt: Option.none(),
   recordingEndedAt: Option.none(),

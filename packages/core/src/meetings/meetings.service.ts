@@ -13,14 +13,26 @@ import type {
   MeetingId,
   MeetingLink,
   MeetingRangeInput,
+  MeetingSource,
 } from "@meeting-assistant/domain/meetings/meeting";
 import {
   BotNotCancellableError,
   BotSessionUnreachableError,
   MeetingNotFoundError,
 } from "@meeting-assistant/domain/meetings/meeting.errors";
+import type { MeetingNotSkippableError } from "@meeting-assistant/domain/meetings/meeting.errors";
+import type {
+  MemberOverview,
+  MyBotPolicy,
+  BotPolicyChoice,
+} from "@meeting-assistant/domain/meetings/members";
+import type {
+  NotAMemberError,
+  NotAnAdminError,
+} from "@meeting-assistant/domain/organization/organization.errors";
 import { Context, DateTime, Effect, Layer, Option } from "effect";
 
+import type { CalendarUnavailableError, ICalUId } from "../calendar/index.ts";
 import { OrganizationService, leaveRulesOf, lobbyTimeoutOf } from "../organization/index.ts";
 import { BotSessionMessage, isCancellable } from "./bot-session-machine.ts";
 import type { TranscriptionOutcome } from "./bot-session-machine.ts";
@@ -28,9 +40,10 @@ import { BotSessionMailbox } from "./bot-session-mailbox.ts";
 import { adHocReuseSince } from "./meeting-link.ts";
 import { meetingRange } from "./meeting-range.ts";
 import { MeetingStore } from "./meeting.store.ts";
-import type { BotSessionWithHistory, MeetingRecord } from "./meeting.store.ts";
+import type { BotSessionWithHistory, LatestBotSession, MeetingRecord } from "./meeting.store.ts";
 import type {
   BotSessionUnavailableError,
+  MeetingPlanConflictError,
   RecordingReadError,
   RecordingWriteError,
 } from "./meetings.errors.ts";
@@ -38,12 +51,6 @@ import { notetakerChatMessage, notetakerName } from "./notetaker-name.ts";
 import { RecordingArchive } from "./recording-archive.ts";
 import type { Recording } from "./recording-archive.ts";
 import { historyText } from "./state-history-text.ts";
-
-export interface LatestBotSession {
-  readonly id: BotSessionId;
-  readonly state: BotSessionState;
-  readonly reason: HistoryReason;
-}
 
 export interface BotSessionSnapshot {
   readonly meetingId: MeetingId;
@@ -87,11 +94,31 @@ export interface MeetingsServiceApi {
     outcome: TranscriptionOutcome,
   ) => Effect.Effect<void, BotSessionUnavailableError>;
   readonly wakeOverdue: Effect.Effect<number>;
+  readonly syncFromCalendar: (
+    iCalUIds: ReadonlyArray<ICalUId>,
+  ) => Effect.Effect<void, MeetingPlanConflictError>;
+  readonly syncStale: Effect.Effect<number>;
+  readonly checkBeforeJoin: (
+    meetingId: MeetingId,
+  ) => Effect.Effect<void, CalendarUnavailableError | MeetingPlanConflictError>;
+  readonly skipMeeting: (
+    userId: UserId,
+    id: MeetingId,
+  ) => Effect.Effect<Meeting, MeetingNotFoundError | MeetingNotSkippableError>;
+  readonly setMyBotPolicy: (
+    user: User,
+    choice: BotPolicyChoice,
+  ) => Effect.Effect<MyBotPolicy, NotAMemberError>;
+  readonly listMembers: (
+    user: User,
+  ) => Effect.Effect<ReadonlyArray<MemberOverview>, NotAnAdminError>;
 }
 
 const WAKE_CONCURRENCY = 4;
 
 const NOTHING_SENT = "No Notetaker has been sent to this meeting.";
+
+const notBuilt = (method: string) => Effect.die(`MeetingsService.${method} is not built yet`);
 
 const newestFirst = (
   sessions: ReadonlyArray<BotSessionWithHistory>,
@@ -120,6 +147,12 @@ const sessionSentence = (session: BotSessionWithHistory): string =>
 const summaryOf = (record: MeetingRecord): string =>
   Option.match(latestOf(record), { onNone: () => NOTHING_SENT, onSome: sessionSentence });
 
+const sourceOf = (record: MeetingRecord): MeetingSource =>
+  Option.isSome(record.calendar) ? "calendar" : "ad_hoc";
+
+const titleOf = (record: MeetingRecord): string | null =>
+  Option.getOrNull(Option.flatMap(record.calendar, (calendar) => calendar.title));
+
 const toView = (session: BotSessionWithHistory): BotSessionView =>
   new BotSessionView({
     id: session.id,
@@ -142,9 +175,12 @@ const toView = (session: BotSessionWithHistory): BotSessionView =>
 const toMeeting = (record: MeetingRecord): Meeting =>
   new Meeting({
     id: record.id,
+    source: sourceOf(record),
+    title: titleOf(record),
     link: record.link,
     platform: record.platform,
     startsAt: record.startsAt,
+    endsAt: Option.getOrNull(record.endsAt),
     ownerId: record.ownerId,
     botSessions: newestFirst(record.botSessions).map(toView),
     summary: summaryOf(record),
@@ -153,6 +189,8 @@ const toMeeting = (record: MeetingRecord): Meeting =>
 const toSummary = (record: MeetingRecord): MeetingSummary =>
   new MeetingSummary({
     id: record.id,
+    source: sourceOf(record),
+    title: titleOf(record),
     platform: record.platform,
     startsAt: record.startsAt,
     state: Option.getOrNull(Option.map(latestOf(record), (session) => session.state)),
@@ -346,6 +384,12 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         discardCancelledRecording,
         reportTranscription,
         wakeOverdue,
+        syncFromCalendar: () => notBuilt("syncFromCalendar"),
+        syncStale: notBuilt("syncStale"),
+        checkBeforeJoin: () => notBuilt("checkBeforeJoin"),
+        skipMeeting: () => notBuilt("skipMeeting"),
+        setMyBotPolicy: () => notBuilt("setMyBotPolicy"),
+        listMembers: () => notBuilt("listMembers"),
       };
     }),
   },

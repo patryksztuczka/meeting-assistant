@@ -75,6 +75,7 @@ export const BotCommand = Schema.TaggedUnion({
   StopBot: {},
   KillBot: {},
   RequestTranscription: {},
+  CheckCalendar: {},
 });
 
 export type BotCommand = typeof BotCommand.Type;

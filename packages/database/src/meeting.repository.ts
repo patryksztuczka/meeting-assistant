@@ -106,6 +106,8 @@ const UpdateBotSession = Schema.Struct({
   }),
 });
 
+const notBuilt = (method: string) => Effect.die(`MeetingRepository.${method} is not built yet`);
+
 const IdRow = <S extends Schema.Top>(id: S) => Schema.Struct({ id });
 
 const toHistoryEntry = (row: typeof HistoryEntryRow.Type): HistoryEntryRecord => ({
@@ -256,6 +258,7 @@ export const MeetingRepositoryLayer = Layer.effect(
       const sessionsByMeeting = Arr.groupBy(
         sessions.map((session): BotSessionWithHistory => ({
           ...session,
+          target: Option.none(),
           history: (historyBySession[session.id] ?? []).map(toHistoryEntry),
         })),
         (session) => session.meetingId,
@@ -263,6 +266,7 @@ export const MeetingRepositoryLayer = Layer.effect(
 
       return meetings.map((meeting): MeetingRecord => ({
         ...meeting,
+        calendar: Option.none(),
         botSessions: sessionsByMeeting[meeting.id] ?? [],
       }));
     });
@@ -364,7 +368,11 @@ export const MeetingRepositoryLayer = Layer.effect(
           Effect.withSpan("MeetingRepository.listMeetings"),
         ),
       loadBotSession: (id) =>
-        findBotSession(id).pipe(Effect.orDie, Effect.withSpan("MeetingRepository.loadBotSession")),
+        findBotSession(id).pipe(
+          Effect.map(Option.map((session) => ({ ...session, target: Option.none() }))),
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.loadBotSession"),
+        ),
       commitChange: (id, expectedVersion, change) =>
         commitChange(id, expectedVersion, change).pipe(
           sql.withTransaction,
@@ -377,6 +385,12 @@ export const MeetingRepositoryLayer = Layer.effect(
           Effect.orDie,
           Effect.withSpan("MeetingRepository.findOverdue"),
         ),
+      loadCalendarPlan: () => notBuilt("loadCalendarPlan"),
+      applyCalendarPlan: () => notBuilt("applyCalendarPlan"),
+      planBases: () => notBuilt("planBases"),
+      upcomingCalendarMeetingsOf: () => notBuilt("upcomingCalendarMeetingsOf"),
+      skip: () => notBuilt("skip"),
+      skipsOf: () => notBuilt("skipsOf"),
     });
   }),
 );

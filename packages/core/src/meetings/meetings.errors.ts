@@ -2,6 +2,8 @@ import { Attempt } from "@meeting-assistant/domain/meetings/bot-protocol";
 import { BotSessionId } from "@meeting-assistant/domain/meetings/meeting";
 import { Schema } from "effect";
 
+import { ICalUId } from "../calendar/index.ts";
+
 export class BotSessionUnavailableError extends Schema.TaggedError<
   BotSessionUnavailableError,
   { readonly brand: unique symbol }
@@ -35,3 +37,8 @@ export class RecordingStoppedPublishError extends Schema.TaggedError<
   RecordingStoppedPublishError,
   { readonly brand: unique symbol }
 >()("RecordingStoppedPublishError", { botSessionId: BotSessionId, cause: Schema.Defect() }) {}
+
+export class MeetingPlanConflictError extends Schema.TaggedError<
+  MeetingPlanConflictError,
+  { readonly brand: unique symbol }
+>()("MeetingPlanConflictError", { iCalUId: ICalUId }) {}

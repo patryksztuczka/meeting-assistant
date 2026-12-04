@@ -69,6 +69,12 @@ export const HistoryReason = Schema.Literals([
   "transcribed",
   "transcription_failed",
   "transcription_timeout",
+  "calendar_scheduled",
+  "calendar_updated",
+  "meeting_cancelled",
+  "no_longer_a_meeting",
+  "skipped",
+  "bot_policy",
 ]);
 
 export type HistoryReason = typeof HistoryReason.Type;
@@ -94,11 +100,18 @@ export class BotSessionView extends Schema.Class<BotSessionView, { readonly bran
   history: Schema.Array(HistoryEntry),
 }) {}
 
+export const MeetingSource = Schema.Literals(["calendar", "ad_hoc"]);
+
+export type MeetingSource = typeof MeetingSource.Type;
+
 export class Meeting extends Schema.Class<Meeting, { readonly brand: unique symbol }>("Meeting")({
   id: MeetingId,
+  source: MeetingSource,
+  title: Schema.NullOr(Schema.String),
   link: MeetingLink,
   platform: Platform,
   startsAt: Schema.DateTimeUtcFromString,
+  endsAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   ownerId: UserId,
   botSessions: Schema.Array(BotSessionView),
   summary: Schema.String,
@@ -108,6 +121,8 @@ export class MeetingSummary extends Schema.Class<MeetingSummary, { readonly bran
   "MeetingSummary",
 )({
   id: MeetingId,
+  source: MeetingSource,
+  title: Schema.NullOr(Schema.String),
   platform: Platform,
   startsAt: Schema.DateTimeUtcFromString,
   state: Schema.NullOr(BotSessionState),
