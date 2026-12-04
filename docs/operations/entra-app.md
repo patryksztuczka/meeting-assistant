@@ -18,7 +18,9 @@ Entra compares redirect URIs exactly, so `<origin>` must match to the port.
 
 ## Register it in the Entra admin center
 
-1. Open **Entra ID** → **App registrations** → **New registration**.
+Microsoft's own walkthrough is [Register an app in Microsoft Entra ID](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app). You need at least the Application Developer role.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open **Entra ID** → **App registrations** → **New registration**.
 2. Name it, for example `meeting-assistant (dev)`.
 3. Under **Supported account types**, choose **Single tenant only** (accounts in this organizational directory only).
 4. Under **Redirect URI**, choose the **Web** platform and enter `<origin>/api/auth/callback/microsoft`. Register.
@@ -30,7 +32,11 @@ Entra compares redirect URIs exactly, so `<origin>` must match to the port.
    - **Delegated**: `openid`, `profile`, `email`, `offline_access` and `User.Read`.
    - **Application**: `Calendars.Read` and `User.Read.All`.
 
-Do not grant admin consent for the application permissions here. An Admin starts Admin Consent from their AI assistant, which records the Connection. In a test tenant you may grant it here to try calendar sync before that tool exists.
+Do not grant admin consent for the application permissions here. An Admin asks their AI assistant to connect Microsoft 365, which returns an Admin Consent link and records the Connection when it is approved ([Running your Organization](../user/organization.md#connect-microsoft-365)). Consent granted in the admin center gives the app the permissions, but the api records no Connection, so it reads no calendar and runs no Directory sync.
+
+Whoever approves the Admin Consent link needs a Microsoft Entra role that may grant Microsoft Graph application permissions: Privileged Role Administrator or Global Administrator. Cloud Application Administrator and Application Administrator cannot grant Graph application permissions ([Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent)).
+
+`Calendars.Read` as an application permission lets the app read every mailbox's calendar in the tenant, not only Members'. Whether an Exchange RBAC for Applications scope can narrow it, and whether Graph Subscriptions respect that scope, is still open (issue #11).
 
 Without the `acct` claim every account looks like an Entra guest and every Sign-in is refused with `entra_guest`: the check fails closed (Identity ADR 0003).
 
