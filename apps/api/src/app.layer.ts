@@ -11,7 +11,6 @@ import {
 import { MailpitMailer } from "@meeting-assistant/mail";
 import { Config, Effect, Layer } from "effect";
 import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
-import type { SqlClient } from "effect/sql";
 
 import { HttpLayer } from "./http/http.layer.ts";
 import { McpLayer } from "./mcp/mcp.layer.ts";
@@ -46,13 +45,13 @@ export const AuthLayer = <E, R, DE, DR>(
     Layer.provide(SocialSignIn.layerConfig),
   );
 
-export const ApiHandler = <E, R>(sql: Layer.Layer<SqlClient.SqlClient, E, R>) =>
+export const ApiHandler = <ROut, E, R>(infrastructure: Layer.Layer<ROut, E, R>) =>
   Effect.gen(function* () {
     const auth = yield* Auth;
 
     const app = yield* HttpRouter.toHttpEffect(
       AppLayer.pipe(
-        Layer.provide(sql),
+        Layer.provide(infrastructure),
         Layer.provide([SocialSignIn.layerConfig, HmacTranscriptLinks.layerConfig]),
       ),
     );

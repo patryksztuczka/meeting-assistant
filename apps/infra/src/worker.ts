@@ -2,6 +2,7 @@ import { CloudflareHyperdrive } from "@alchemy.run/better-auth/CloudflareHyperdr
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as SQL from "@alchemy.run/sql/Postgres";
 import { ApiHandler, AuthLayer } from "@meeting-assistant/api/app";
+import { handleRecordingStopped } from "@meeting-assistant/api/queues";
 import { Auth } from "@meeting-assistant/auth";
 import { layerWorkerLoader } from "@meeting-assistant/capability/code-mode";
 import type { WorkerLoaderBinding } from "@meeting-assistant/capability/code-mode";
@@ -15,7 +16,7 @@ import { TranscriptionService } from "@meeting-assistant/core/transcripts";
 import { MeetingRepositoryLayer, TranscriptRepositoryLayer } from "@meeting-assistant/database";
 import { FakeSpeechToText } from "@meeting-assistant/speech-to-text";
 import * as Http from "alchemy/Http";
-import { Config, Duration, Effect, Layer, Schema, Stream } from "effect";
+import { Config, Duration, Effect, Layer, Stream } from "effect";
 
 import { BotSessionObject, BotSessionObjectLayer } from "./bot-session.durable-object.ts";
 import { Database } from "./database.ts";
@@ -32,14 +33,6 @@ const SpeechToTextLayer = Layer.unwrap(
     (provider) => ({ fake: FakeSpeechToText.layer })[provider],
   ),
 );
-
-const transcribeStoppedRecording = (body: typeof RecordingStopped.Encoded) =>
-  Effect.gen(function* () {
-    const { botSessionId } = yield* Schema.decodeEffect(RecordingStopped)(body);
-    const transcription = yield* TranscriptionService;
-
-    yield* transcription.transcribe(botSessionId);
-  });
 
 const WorkerAuthLayer = Layer.unwrap(
   Effect.map(Database, (connection) => AuthLayer(Auth.layer, CloudflareHyperdrive(connection))),
@@ -103,7 +96,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
       },
       (messages) =>
         Stream.runForEach(messages, (message) =>
-          transcribeStoppedRecording(message.body).pipe(Effect.provide(layerTranscription)),
+          handleRecordingStopped(message.body).pipe(Effect.provide(layerTranscription)),
         ),
     );
 

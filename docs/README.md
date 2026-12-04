@@ -7,6 +7,7 @@ Find what you need by who you are.
 - [Signing in](user/sign-in.md)
 - [Todos](user/todos.md)
 - [Connecting an AI assistant](user/ai-assistants.md)
+- [Notetakers and Transcripts](user/meetings.md)
 
 ## I run or deploy it
 

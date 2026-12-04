@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./app": "./src/app.layer.ts"
+    "./app": "./src/app.layer.ts",
+    "./queues": "./src/queues/recording-stopped.consumer.ts"
   },
   "scripts": {
     "test": "vp test --project unit",

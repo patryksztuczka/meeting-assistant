@@ -35,7 +35,7 @@ export const CancelBot = defineContract("cancelBot", {
 export const GetMeeting = defineContract("getMeeting", {
   title: "Get a meeting",
   description:
-    "Get one Meeting the signed-in User may read: its link, platform, start, Owner and every Bot Session, newest first. Each Bot Session has its state and a history of what happened, each entry with a sentence to relay to the User. Fails with MeetingNotFoundError when the Meeting does not exist or the User may not read it.",
+    "Get one Meeting the signed-in User may read: its link, platform, start, Owner and every Bot Session, newest first. Each Bot Session has its state and a history of what happened, each entry with a sentence to relay to the User. Use it to tell the User why a Notetaker did not record, for example that nobody let it into the meeting. Fails with MeetingNotFoundError when the Meeting does not exist or the User may not read it.",
   input: Schema.Struct({ id: MeetingId }),
   output: Meeting,
   failure: MeetingNotFoundError,
