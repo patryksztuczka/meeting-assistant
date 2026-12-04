@@ -2,6 +2,44 @@
 
 Send a Notetaker to a Microsoft Teams or Google Meet meeting and get a Transcript of it afterwards. You do all of it by asking your AI assistant, once it is connected ([Connecting an AI assistant](ai-assistants.md)).
 
+## Notetakers for your calendar
+
+Once an Admin has connected Microsoft 365 ([Running your Organization](organization.md)), you do not have to send Notetakers yourself. Every meeting in your Outlook calendar with a Teams or Google Meet link gets one, unless your Bot Policy says otherwise.
+
+A meeting gets one Notetaker however many of your colleagues are invited. It attends for the meeting's Owner and is named after them. The Owner is the organizer when they are a colleague. For a meeting someone outside sent, it is the first colleague who accepted the invitation, or the first who has not declined. Only the Owner's Bot Policy and Skip decide whether the Notetaker comes.
+
+The Notetaker joins one minute before the start. Two minutes before, it checks the calendar again:
+
+- If the meeting moved, it joins at the new time instead. The meeting's history says so, for example "Moved from 10:00 to 11:00; the Notetaker joins at 10:59."
+- If the meeting was cancelled, no Notetaker comes.
+- If the meeting link changed, it joins the new one.
+
+Once the Notetaker is in the meeting, calendar changes no longer move it. Private meetings never get a Notetaker.
+
+If nobody let the Notetaker in, or it failed to join, and the meeting then moves to a later time, a new Notetaker comes at the new time.
+
+## Choose which meetings get a Notetaker
+
+Your Bot Policy decides which of the meetings you own get a Notetaker:
+
+- **all**: every meeting you own.
+- **organized by me**: only meetings you organized yourself.
+- **none**: no meeting. You can still send one by link.
+
+Until you choose, the Organization's Default Bot Policy applies.
+
+> Only send Notetakers to meetings I organize.
+>
+> Go back to the Organization's default for Notetakers.
+
+Your meetings in the next 14 days follow the new choice before your assistant answers.
+
+## Skip a meeting
+
+> Skip the Notetaker for tomorrow's 1:1 with Ana.
+
+The meeting gets no Notetaker, and your Bot Policy stays as it is. Only the Owner can skip a meeting. A meeting you sent a Notetaker to by link, or one the Notetaker has already joined, cannot be skipped. Cancel the Notetaker instead.
+
 ## Send a Notetaker
 
 Paste the meeting's join link into your assistant and ask it to send a Notetaker:
@@ -44,6 +82,6 @@ A Transcript of more than about an hour of talk is too long to hand to your assi
 
 ## Good to know
 
-- You see only the meetings you sent a Notetaker to. Nobody else can read your Transcripts yet.
+- You see only the meetings you own: the ones from your calendar and the ones you sent a Notetaker to. Nobody else can read your Transcripts yet.
 - A download link works for 15 minutes, and anyone who has it can download that Transcript without signing in. Do not paste it anywhere public. Ask again for a new link when it has expired.
 - If you ask for a Transcript while the Notetaker is still recording, your assistant hears that it is not ready yet and can try again later.
