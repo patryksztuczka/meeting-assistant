@@ -8,7 +8,7 @@ export {
 
 export { GraphDirectory } from "./graph-directory.ts";
 
-export { GraphMicrosoftTenant } from "./graph-microsoft-tenant.ts";
+export { ADMIN_CONSENT_PATH, GraphMicrosoftTenant } from "./graph-microsoft-tenant.ts";
 
 export {
   decodeChangeNotifications,
