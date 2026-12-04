@@ -182,12 +182,13 @@ const lint = {
       },
     },
     {
-      files: ["apps/api/**", "apps/cli/**", "apps/infra/**", "packages/**"],
+      files: ["apps/api/**", "apps/bot/**", "apps/cli/**", "apps/infra/**", "packages/**"],
       rules: effectRules,
     },
     {
       files: [
         "apps/api/**",
+        "apps/bot/**",
         "apps/cli/**",
         "apps/infra/**",
         "packages/auth/**",

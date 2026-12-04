@@ -66,7 +66,7 @@ All lint config lives in the root `vite.config.ts` (`lint` block); Vite+ ignores
 
 ## Effect code: `@meeting-assistant/effect/*`
 
-On `apps/api`, `apps/cli`, `apps/infra` and `packages/domain`.
+On `apps/api`, `apps/bot`, `apps/cli`, `apps/infra` and `packages/domain`.
 
 | Rule                         | Flags                                                                                                               | Guide |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----- |
@@ -105,7 +105,7 @@ No rule checks bounded concurrency or the reason for a detached fork ([09](09-co
 | `layer-config-only-in-roots` roots | `apps/api/src/app.layer.ts`, `apps/infra/src/worker.ts`, `apps/cli/src/main.ts`, `apps/cli/src/commands/*.ts`                                                        |
 | `module-boundaries`                | `sourceRoot: packages/core/src`, `indexOnly: packages/*/src/**`, `rootFiles: apps/*/src/*`                                                                           |
 | `service-id-matches-path`          | prefix `meeting-assistant/core`, `sourceRoot: packages/core/src`, extra root `packages/*/src` → `meeting-assistant/*` (the folder name fills `*`), `idSource: class` |
-| `effectRules` override `files`     | `apps/api`, `apps/cli`, `apps/infra`, `packages/**`                                                                                                                  |
+| `effectRules` override `files`     | `apps/api`, `apps/bot`, `apps/cli`, `apps/infra`, `packages/**`                                                                                                      |
 | `tagged-error-naming`              | `filePattern: \.errors\.ts$`                                                                                                                                         |
 
 Changing any of these, or turning a rule off, needs owner sign-off ([AGENTS.md](../../../../AGENTS.md)). A targeted `// oxlint-disable-next-line <rule> -- <reason>` is the escape hatch for one real boundary.

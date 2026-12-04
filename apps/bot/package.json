@@ -1,0 +1,19 @@
+{
+  "name": "@meeting-assistant/bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vp build",
+    "test": "vp test --project unit"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@meeting-assistant/domain": "workspace:*",
+    "effect": "catalog:",
+    "playwright": "1.65.2"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

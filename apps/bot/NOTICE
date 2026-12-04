@@ -1,0 +1,23 @@
+meeting-assistant Bot (apps/bot)
+
+The Bot carries selector lists, page phrases and setup steps from two projects.
+Their license texts are in licenses/.
+
+Vexa, https://github.com/Vexa-ai/vexa, commit 6b26f7b921756d6db128d42cd70b4b7046381407
+Copyright 2025-2026 Vexa.ai Inc. and the Vexa contributors. Apache License 2.0.
+licenses/vexa-LICENSE.txt, licenses/vexa-NOTICE.txt
+Used in src/platforms/google-meet.page.ts and src/platforms/microsoft-teams.page.ts: the
+pre-join, Lobby, denial and leave selectors and phrases. Used in src/speaker-watch.ts: the
+Google Meet and Microsoft Teams speaking selectors. Used in src/bot.ts: the Chromium flags.
+Modified: rewritten in TypeScript, cut down and reorganised.
+
+ScreenApp meeting-bot, https://github.com/screenappai/meeting-bot, commit 1447ed3a38ce052a694872141a9b7085189e8513
+Copyright (c) 2025 ScreenApp.io. MIT License.
+licenses/screenapp-meeting-bot-LICENSE.txt
+Used in entrypoint.sh: Xvfb plus a PulseAudio null sink as Chromium's output. Used in
+src/audio-capture.ts: recording the sink's monitor with ffmpeg. Used in
+src/platforms/microsoft-teams.page.ts: the "continue in this browser" and toggle selectors.
+Used in src/platforms/google-meet.page.ts: the denial phrases. Used in src/leave-rules.ts:
+leaving after being alone for a set time.
+
+Nothing comes from Attendee (Elastic License 2.0).
