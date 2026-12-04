@@ -8,6 +8,7 @@ import {
   SignInPage,
 } from "../features/auth/index.ts";
 import { HomePage } from "../features/home/index.ts";
+import { AdminConsentPage } from "../features/organization/index.ts";
 import { TodosPage } from "../features/todos/index.ts";
 import { devSignIn } from "../runtime.ts";
 import { AppLayout } from "./app-layout.tsx";
@@ -39,6 +40,7 @@ export const routes: Array<RouteObject> = [
             loader: redirectSignedIn,
             element: <SignInPage devSignIn={devSignIn} />,
           },
+          { path: "admin-consent", element: <AdminConsentPage /> },
           { middleware: [requireSession], element: <SignedInLayout />, children: privateRoutes },
           { path: "*", element: <NotFoundPage /> },
         ],
