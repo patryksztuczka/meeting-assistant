@@ -1,0 +1,801 @@
+import { assert, describe, it } from "@effect/vitest";
+import { UserId } from "@meeting-assistant/domain/identity/user";
+import { BotReport } from "@meeting-assistant/domain/meetings/bot-protocol";
+import type { BotLaunch } from "@meeting-assistant/domain/meetings/bot-protocol";
+import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
+import { DateTime, Duration, Option, Schema } from "effect";
+
+import { defaultOrganizationPolicy } from "../organization/index.ts";
+import {
+  BotCommand,
+  BotSessionMessage,
+  TranscriptionOutcome,
+  step,
+} from "./bot-session-machine.ts";
+import type { DriverMemory, Step } from "./bot-session-machine.ts";
+import type { BotSessionRecord } from "./meeting.store.ts";
+
+const botSessionId = BotSessionId.make("8a5f1c9e-3b2d-4e7f-9a1b-2c3d4e5f6a7b");
+
+const at = (time: string) =>
+  DateTime.makeUnsafe(`2026-12-04T${time.length === 5 ? `${time}:00` : time}.000Z`);
+
+const iso = (time: DateTime.Utc) => DateTime.formatIso(time);
+
+const session = (overrides: Partial<BotSessionRecord> = {}): BotSessionRecord => ({
+  id: botSessionId,
+  meetingId: MeetingId.make("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"),
+  state: "scheduled",
+  version: 3,
+  link: MeetingLink.make("https://meet.google.com/abc-defg-hij"),
+  notetakerName: "Ana Smith Notetaker",
+  chatMessage: "Recording a transcript for Ana Smith",
+  rules: {
+    lobbyTimeout: Duration.minutes(30),
+    leaveRules: defaultOrganizationPolicy.leaveRules,
+  },
+  meetingEndsAt: Option.none(),
+  scheduledFor: at("10:00"),
+  recordingStartedAt: Option.none(),
+  recordingEndedAt: Option.none(),
+  endedAt: Option.none(),
+  createdAt: at("09:59"),
+  ...overrides,
+});
+
+const recordingSince = (time: string, overrides: Partial<BotSessionRecord> = {}) =>
+  session({ state: "recording", recordingStartedAt: Option.some(at(time)), ...overrides });
+
+const memory = (overrides: Partial<DriverMemory> = {}): DriverMemory => ({
+  botSessionId,
+  attempt: 1,
+  attemptStartedAt: Option.some(at("10:00")),
+  lastReportAt: Option.some(at("10:00")),
+  lastReportSeq: 0,
+  restarts: [],
+  stopRequestedAt: Option.none(),
+  transcriptionRequestedAt: Option.none(),
+  waitingSince: Option.none(),
+  ...overrides,
+});
+
+const wake = BotSessionMessage.cases.Wake.make({});
+
+const arm = BotSessionMessage.cases.Arm.make({ botSessionId });
+
+const cancel = BotSessionMessage.cases.Cancel.make({
+  botSessionId,
+  by: UserId.make("user-ana"),
+});
+
+const reported = (attempt: number, seq: number, report: BotReport) =>
+  BotSessionMessage.cases.BotReported.make({
+    envelope: { protocol: 1, attempt, seq, at: at("10:00"), report },
+  });
+
+const transcribed = BotSessionMessage.cases.TranscriptionFinished.make({
+  botSessionId,
+  outcome: TranscriptionOutcome.cases.Transcribed.make({}),
+});
+
+interface Run {
+  readonly session?: BotSessionRecord;
+  readonly memory?: DriverMemory;
+  readonly botRunning?: boolean;
+  readonly now: string;
+  readonly message?: BotSessionMessage;
+}
+
+const run = (input: Run): Step =>
+  step({
+    session: input.session ?? session(),
+    memory: input.memory ?? memory(),
+    observed: { botRunning: input.botRunning ?? true, now: at(input.now) },
+    message: input.message ?? wake,
+  });
+
+const outcome = (result: Step) => ({
+  state: Option.getOrNull(Option.map(result.change, (change) => change.state)),
+  reason: Option.getOrNull(Option.map(result.change, (change) => change.reason)),
+  commands: result.commands.map((command) => command._tag),
+});
+
+const launchOf = (result: Step): BotLaunch => {
+  const command = result.commands.find(BotCommand.guards.StartBot);
+
+  assert.isDefined(command);
+
+  return command.launch;
+};
+
+describe("step: scheduled", () => {
+  it("waits for the scheduled time", () => {
+    const result = run({ now: "09:58", botRunning: false, message: arm });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.strictEqual(iso(Option.getOrThrow(result.wakeAt)), iso(at("10:00")));
+  });
+
+  it("starts the first attempt at the scheduled time", () => {
+    const result = run({
+      now: "10:00",
+      botRunning: false,
+      message: arm,
+      memory: memory({ attempt: 0, lastReportAt: Option.none(), lastReportSeq: -1 }),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "starting",
+      reason: "bot_started",
+      commands: ["StartBot"],
+    });
+    assert.strictEqual(launchOf(result).attempt, 1);
+    assert.strictEqual(result.memory.attempt, 1);
+    assert.strictEqual(iso(Option.getOrThrow(result.wakeAt)), iso(at("10:00:15")));
+  });
+
+  it("gives the Bot everything it needs to join", () => {
+    const launch = launchOf(
+      run({ now: "10:00", botRunning: false, memory: memory({ attempt: 0 }) }),
+    );
+
+    assert.deepStrictEqual(
+      {
+        ...launch,
+        lobbyDeadline: iso(launch.lobbyDeadline),
+        recordUntil: iso(launch.recordUntil),
+      },
+      {
+        protocol: 1,
+        botSessionId,
+        attempt: 1,
+        meetingLink: MeetingLink.make("https://meet.google.com/abc-defg-hij"),
+        notetakerName: "Ana Smith Notetaker",
+        chatMessage: "Recording a transcript for Ana Smith",
+        lobbyDeadline: "2026-12-04T10:30:00.000Z",
+        aloneLimitSeconds: 120,
+        recordUntil: "2026-12-04T14:30:00.000Z",
+        chunkSeconds: 30,
+        reportOrigin: "http://bot-session.internal",
+      },
+    );
+  });
+
+  it("ends the lobby wait of a calendar Meeting when the meeting ends", () => {
+    const launch = launchOf(
+      run({
+        now: "10:00",
+        botRunning: false,
+        memory: memory({ attempt: 0 }),
+        session: session({ meetingEndsAt: Option.some(at("10:20")) }),
+      }),
+    );
+
+    assert.strictEqual(iso(launch.lobbyDeadline), iso(at("10:20")));
+  });
+});
+
+describe("step: a Bot that should be running", () => {
+  it("leaves a healthy Bot alone and wakes again in 15 s", () => {
+    const result = run({
+      now: "10:20",
+      session: recordingSince("10:05"),
+      memory: memory({ lastReportAt: Option.some(at("10:19:50")) }),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.strictEqual(iso(Option.getOrThrow(result.wakeAt)), iso(at("10:20:15")));
+  });
+
+  it("starts the next attempt when the container stopped", () => {
+    const result = run({
+      now: "10:21",
+      botRunning: false,
+      session: recordingSince("10:00"),
+      memory: memory({ lastReportAt: Option.some(at("10:20")) }),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "recording",
+      reason: "container_lost",
+      commands: ["StartBot"],
+    });
+    assert.strictEqual(launchOf(result).attempt, 2);
+  });
+
+  it("kills a silent Bot after 45 s and starts the next attempt", () => {
+    const quiet = {
+      session: recordingSince("10:00"),
+      memory: memory({ lastReportAt: Option.some(at("10:20")) }),
+    };
+
+    assert.deepStrictEqual(outcome(run({ ...quiet, now: "10:20:44" })).commands, []);
+    assert.deepStrictEqual(outcome(run({ ...quiet, now: "10:20:45" })), {
+      state: "recording",
+      reason: "container_lost",
+      commands: ["KillBot", "StartBot"],
+    });
+  });
+
+  it("counts a Bot that has not reported within 2 min of its start as lost", () => {
+    const starting = {
+      session: session({ state: "starting" }),
+      memory: memory({ lastReportAt: Option.none(), lastReportSeq: -1 }),
+    };
+
+    assert.deepStrictEqual(outcome(run({ ...starting, now: "10:01:59" })).commands, []);
+    assert.deepStrictEqual(outcome(run({ ...starting, now: "10:02" })), {
+      state: "starting",
+      reason: "container_lost",
+      commands: ["KillBot", "StartBot"],
+    });
+  });
+
+  it("starts over from starting when the Bot is lost in the lobby", () => {
+    const result = run({
+      now: "10:10",
+      botRunning: false,
+      session: session({ state: "in_lobby" }),
+      memory: memory({ waitingSince: Option.some(at("10:00")) }),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "starting",
+      reason: "container_lost",
+      commands: ["StartBot"],
+    });
+    assert.strictEqual(iso(launchOf(result).lobbyDeadline), iso(at("10:30")));
+  });
+
+  it("ends an Ad-hoc Meeting's lobby wait after the Lobby timeout", () => {
+    const waiting = {
+      session: session({ state: "in_lobby" }),
+      memory: memory({
+        waitingSince: Option.some(at("10:00")),
+        lastReportAt: Option.some(at("10:29:50")),
+      }),
+    };
+
+    assert.deepStrictEqual(outcome(run({ ...waiting, now: "10:29:59" })).commands, []);
+    assert.deepStrictEqual(outcome(run({ ...waiting, now: "10:30" })), {
+      state: "not_admitted",
+      reason: "lobby_timeout",
+      commands: ["StopBot"],
+    });
+  });
+
+  it("ends a calendar Meeting's lobby wait when the meeting ends", () => {
+    const result = run({
+      now: "10:20",
+      session: session({ state: "in_lobby", meetingEndsAt: Option.some(at("10:20")) }),
+      memory: memory({
+        waitingSince: Option.some(at("10:00")),
+        lastReportAt: Option.some(at("10:19:50")),
+      }),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "not_admitted",
+      reason: "lobby_timeout",
+      commands: ["StopBot"],
+    });
+  });
+
+  it("asks the Bot to leave at the record limit and keeps recording until it does", () => {
+    const result = run({
+      now: "14:05",
+      session: recordingSince("10:05"),
+      memory: memory({ lastReportAt: Option.some(at("14:04:55")) }),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: ["StopBot"] });
+    assert.strictEqual(iso(Option.getOrThrow(result.memory.stopRequestedAt)), iso(at("14:05")));
+  });
+
+  it("kills a Bot still running 60 s after it was asked to leave", () => {
+    const stopping = {
+      session: recordingSince("10:05"),
+      memory: memory({
+        lastReportAt: Option.some(at("14:05:20")),
+        stopRequestedAt: Option.some(at("14:05")),
+      }),
+    };
+
+    assert.deepStrictEqual(outcome(run({ ...stopping, now: "14:05:59" })).commands, []);
+    assert.deepStrictEqual(outcome(run({ ...stopping, now: "14:06" })), {
+      state: "processing",
+      reason: "record_limit",
+      commands: ["KillBot"],
+    });
+  });
+
+  it("moves to processing once a Bot asked to leave has exited, without restarting it", () => {
+    const result = run({
+      now: "14:05:30",
+      botRunning: false,
+      session: recordingSince("10:05"),
+      memory: memory({ stopRequestedAt: Option.some(at("14:05")) }),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "processing",
+      reason: "record_limit",
+      commands: ["RequestTranscription"],
+    });
+  });
+});
+
+describe("step: rejoins during recording", () => {
+  const lost = run({
+    now: "10:21",
+    botRunning: false,
+    session: recordingSince("10:00"),
+    memory: memory({ lastReportAt: Option.some(at("10:20")) }),
+  });
+
+  it("keeps the session recording and waits for the new Bot to be let in", () => {
+    assert.strictEqual(Option.getOrThrow(lost.change).state, "recording");
+    assert.strictEqual(iso(Option.getOrThrow(lost.memory.waitingSince)), iso(at("10:21")));
+    assert.strictEqual(iso(launchOf(lost).lobbyDeadline), iso(at("10:51")));
+    assert.strictEqual(iso(launchOf(lost).recordUntil), iso(at("14:00")));
+  });
+
+  it("records the rejoin once the new Bot is let in", () => {
+    const result = run({
+      now: "10:23",
+      session: recordingSince("10:00"),
+      memory: lost.memory,
+      message: reported(2, 3, BotReport.cases.Admitted.make({ recordingStartedAt: at("10:23") })),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "recording",
+      reason: "rejoined",
+      commands: [],
+    });
+    assert.isTrue(Option.isNone(result.memory.waitingSince));
+  });
+
+  it("does not record the lobby of a rejoin as a state change", () => {
+    const result = run({
+      now: "10:22",
+      session: recordingSince("10:00"),
+      memory: lost.memory,
+      message: reported(2, 2, BotReport.cases.InLobby.make({})),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+  });
+
+  it("moves to processing when nobody lets the new Bot back in", () => {
+    const result = run({
+      now: "10:51",
+      session: recordingSince("10:00"),
+      memory: { ...lost.memory, lastReportAt: Option.some(at("10:50:55")) },
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "processing",
+      reason: "lobby_timeout",
+      commands: ["StopBot"],
+    });
+  });
+});
+
+describe("step: the restart budget", () => {
+  const spent = [at("10:01"), at("10:05"), at("10:10")];
+
+  it("moves a session with audio to processing when the budget is spent", () => {
+    const result = run({
+      now: "10:12",
+      botRunning: false,
+      session: recordingSince("10:00"),
+      memory: memory({ attempt: 4, restarts: spent }),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "processing",
+      reason: "restart_limit",
+      commands: ["RequestTranscription"],
+    });
+  });
+
+  it("ends a session without audio failed when the budget is spent", () => {
+    const result = run({
+      now: "10:12",
+      session: session({ state: "starting" }),
+      memory: memory({ attempt: 4, restarts: spent, lastReportAt: Option.some(at("10:11")) }),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "failed",
+      reason: "restart_limit",
+      commands: ["KillBot"],
+    });
+  });
+
+  it("forgets restarts older than 15 min", () => {
+    const result = run({
+      now: "10:16",
+      botRunning: false,
+      session: recordingSince("10:00"),
+      memory: memory({ attempt: 4, restarts: spent }),
+    });
+
+    assert.deepStrictEqual(outcome(result).reason, "container_lost");
+    assert.deepStrictEqual(result.memory.restarts.map(iso), [
+      iso(at("10:05")),
+      iso(at("10:10")),
+      iso(at("10:16")),
+    ]);
+  });
+});
+
+describe("step: reports", () => {
+  const report = (state: BotSessionRecord["state"], payload: BotReport, extra: Partial<Run> = {}) =>
+    outcome(
+      run({
+        now: "10:03",
+        session: session({ state }),
+        memory: memory({ waitingSince: Option.some(at("10:00")) }),
+        message: reported(1, 1, payload),
+        ...extra,
+      }),
+    );
+
+  it("moves a starting session to in_lobby", () => {
+    assert.deepStrictEqual(report("starting", BotReport.cases.InLobby.make({})), {
+      state: "in_lobby",
+      reason: "lobby_reached",
+      commands: [],
+    });
+  });
+
+  it("moves to recording when the Bot is let in, from the lobby or straight from starting", () => {
+    const admitted = BotReport.cases.Admitted.make({ recordingStartedAt: at("10:02:30") });
+
+    for (const state of ["starting", "in_lobby"] as const) {
+      const result = run({
+        now: "10:03",
+        session: session({ state }),
+        memory: memory({ waitingSince: Option.some(at("10:00")) }),
+        message: reported(1, 1, admitted),
+      });
+
+      assert.deepStrictEqual(outcome(result), {
+        state: "recording",
+        reason: "admitted",
+        commands: [],
+      });
+      assert.strictEqual(
+        iso(Option.getOrThrow(result.change).recordingStartedAt ?? at("00:00")),
+        iso(at("10:02:30")),
+      );
+    }
+  });
+
+  it("moves to processing when the Bot leaves, with the reason it gave", () => {
+    const left = (reason: "alone" | "meeting_ended" | "record_until" | "removed") =>
+      report("recording", BotReport.cases.Left.make({ reason }), {
+        session: recordingSince("10:00"),
+      });
+
+    assert.deepStrictEqual(left("alone"), {
+      state: "processing",
+      reason: "left_alone",
+      commands: ["StopBot"],
+    });
+    assert.strictEqual(left("meeting_ended").reason, "meeting_ended");
+    assert.strictEqual(left("record_until").reason, "record_limit");
+    assert.strictEqual(left("removed").reason, "stop_requested");
+  });
+
+  it("names the record limit when a Bot asked to leave at the limit reports it left", () => {
+    const result = run({
+      now: "14:05:10",
+      session: recordingSince("10:05"),
+      memory: memory({ stopRequestedAt: Option.some(at("14:05")) }),
+      message: reported(1, 1, BotReport.cases.Left.make({ reason: "stop_signal" })),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "processing",
+      reason: "record_limit",
+      commands: [],
+    });
+  });
+
+  it("ends not_admitted when the Bot reports nobody let it in", () => {
+    assert.deepStrictEqual(report("in_lobby", BotReport.cases.NotAdmitted.make({})), {
+      state: "not_admitted",
+      reason: "lobby_timeout",
+      commands: ["KillBot"],
+    });
+  });
+
+  it("ends failed with the Bot's message when it could not join", () => {
+    const result = run({
+      now: "10:03",
+      botRunning: false,
+      session: session({ state: "starting" }),
+      message: reported(
+        1,
+        1,
+        BotReport.cases.Failed.make({ reason: "sign_in", message: "the link asks for a sign-in" }),
+      ),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "failed",
+      reason: "join_failed",
+      commands: [],
+    });
+    assert.deepStrictEqual(
+      Option.getOrThrow(result.change).detail,
+      Option.some("the link asks for a sign-in"),
+    );
+  });
+
+  it("moves to processing when the Bot fails after it recorded audio", () => {
+    const result = report(
+      "recording",
+      BotReport.cases.Failed.make({ reason: "page_crashed", message: "the page crashed" }),
+      { session: recordingSince("10:00"), botRunning: false },
+    );
+
+    assert.deepStrictEqual(result, {
+      state: "processing",
+      reason: "join_failed",
+      commands: ["RequestTranscription"],
+    });
+  });
+
+  it("notes the time and sequence of a heartbeat without changing the session", () => {
+    const result = run({
+      now: "10:20",
+      session: recordingSince("10:00"),
+      memory: memory({ lastReportSeq: 6, lastReportAt: Option.some(at("10:19:50")) }),
+      message: reported(
+        1,
+        7,
+        BotReport.cases.Heartbeat.make({ participants: 3, lastChunkSeq: 38 }),
+      ),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.strictEqual(result.memory.lastReportSeq, 7);
+    assert.strictEqual(iso(Option.getOrThrow(result.memory.lastReportAt)), iso(at("10:20")));
+  });
+
+  it("ignores a report from an earlier attempt", () => {
+    const before = memory({
+      attempt: 2,
+      lastReportSeq: 0,
+      lastReportAt: Option.some(at("10:02:50")),
+    });
+
+    const result = run({
+      now: "10:03",
+      session: session({ state: "in_lobby" }),
+      memory: before,
+      message: reported(1, 9, BotReport.cases.Admitted.make({ recordingStartedAt: at("10:03") })),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.deepStrictEqual(result.memory, before);
+  });
+
+  it("ignores a report it has already seen, so the Bot can retry any report", () => {
+    const before = memory({ lastReportSeq: 4, lastReportAt: Option.some(at("10:02:50")) });
+
+    const result = run({
+      now: "10:03",
+      session: session({ state: "starting" }),
+      memory: before,
+      message: reported(1, 4, BotReport.cases.InLobby.make({})),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.deepStrictEqual(result.memory, before);
+  });
+
+  it("follows a Bot from a later attempt than it remembers", () => {
+    const result = run({
+      now: "10:20",
+      session: recordingSince("10:00"),
+      memory: memory({ attempt: 0, lastReportSeq: -1 }),
+      message: reported(
+        3,
+        12,
+        BotReport.cases.Heartbeat.make({ participants: 2, lastChunkSeq: 30 }),
+      ),
+    });
+
+    assert.strictEqual(result.memory.attempt, 3);
+    assert.strictEqual(result.memory.lastReportSeq, 12);
+  });
+});
+
+describe("step: cancel", () => {
+  it("cancels a scheduled session without a Bot to stop", () => {
+    assert.deepStrictEqual(outcome(run({ now: "09:50", botRunning: false, message: cancel })), {
+      state: "cancelled",
+      reason: "cancelled_by_owner",
+      commands: [],
+    });
+  });
+
+  it("cancels a running session and asks its Bot to leave", () => {
+    for (const state of ["starting", "in_lobby", "recording"] as const) {
+      const result = run({
+        now: "10:10",
+        session: session({ state, recordingStartedAt: Option.some(at("10:05")) }),
+        memory: memory({ lastReportAt: Option.some(at("10:09:55")) }),
+        message: cancel,
+      });
+
+      assert.deepStrictEqual(outcome(result), {
+        state: "cancelled",
+        reason: "cancelled_by_owner",
+        commands: ["StopBot"],
+      });
+    }
+  });
+
+  it("refuses to cancel once recording has ended", () => {
+    const result = run({
+      now: "11:00",
+      botRunning: false,
+      session: session({ state: "processing" }),
+      memory: memory({ transcriptionRequestedAt: Option.some(at("10:50")) }),
+      message: cancel,
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+  });
+
+  it("never asks for a Transcript of a cancelled session", () => {
+    const result = run({
+      now: "10:12",
+      botRunning: false,
+      session: session({ state: "cancelled" }),
+      memory: memory({ stopRequestedAt: Option.some(at("10:10")) }),
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.isTrue(Option.isNone(result.wakeAt));
+  });
+});
+
+describe("step: processing", () => {
+  it("asks for the Transcript once the Bot has exited", () => {
+    const result = run({
+      now: "11:00",
+      botRunning: false,
+      session: session({ state: "processing" }),
+    });
+
+    assert.deepStrictEqual(outcome(result).commands, ["RequestTranscription"]);
+    assert.strictEqual(iso(Option.getOrThrow(result.wakeAt)), iso(at("13:00")));
+  });
+
+  it("asks for the Transcript only once", () => {
+    const result = run({
+      now: "11:01",
+      botRunning: false,
+      session: session({ state: "processing" }),
+      memory: memory({ transcriptionRequestedAt: Option.some(at("11:00")) }),
+    });
+
+    assert.deepStrictEqual(outcome(result).commands, []);
+  });
+
+  it("waits for the Bot to exit, then kills it 60 s after asking it to leave", () => {
+    const processing = { session: session({ state: "processing" }) };
+    const asked = run({ ...processing, now: "11:00" });
+
+    assert.deepStrictEqual(outcome(asked).commands, ["StopBot"]);
+    assert.deepStrictEqual(
+      outcome(run({ ...processing, memory: asked.memory, now: "11:00:59" })).commands,
+      [],
+    );
+    assert.deepStrictEqual(
+      outcome(run({ ...processing, memory: asked.memory, now: "11:01" })).commands,
+      ["KillBot"],
+    );
+  });
+
+  it("ends done when the Transcript is made", () => {
+    const result = run({
+      now: "11:10",
+      botRunning: false,
+      session: session({ state: "processing" }),
+      memory: memory({ transcriptionRequestedAt: Option.some(at("11:00")) }),
+      message: transcribed,
+    });
+
+    assert.deepStrictEqual(outcome(result), { state: "done", reason: "transcribed", commands: [] });
+    assert.isTrue(Option.isNone(result.wakeAt));
+  });
+
+  it("ends failed with the reason transcription gave", () => {
+    const result = run({
+      now: "11:10",
+      botRunning: false,
+      session: session({ state: "processing" }),
+      memory: memory({ transcriptionRequestedAt: Option.some(at("11:00")) }),
+      message: BotSessionMessage.cases.TranscriptionFinished.make({
+        botSessionId,
+        outcome: TranscriptionOutcome.cases.TranscriptionFailed.make({
+          reason: "empty_recording",
+          detail: "no chunks",
+        }),
+      }),
+    });
+
+    assert.deepStrictEqual(outcome(result), {
+      state: "failed",
+      reason: "empty_recording",
+      commands: [],
+    });
+  });
+
+  it("ends failed when no outcome arrives within 2 h", () => {
+    const waiting = {
+      botRunning: false,
+      session: session({ state: "processing" }),
+      memory: memory({ transcriptionRequestedAt: Option.some(at("11:00")) }),
+    };
+
+    assert.strictEqual(outcome(run({ ...waiting, now: "12:59:59" })).state, null);
+    assert.deepStrictEqual(outcome(run({ ...waiting, now: "13:00" })), {
+      state: "failed",
+      reason: "transcription_timeout",
+      commands: [],
+    });
+  });
+});
+
+describe("step: ended sessions", () => {
+  it("kills a leftover Bot", () => {
+    assert.deepStrictEqual(
+      outcome(run({ now: "12:00", session: session({ state: "done" }) })).commands,
+      ["KillBot"],
+    );
+  });
+
+  it("gives a Bot asked to leave 60 s before killing it", () => {
+    const cancelled = {
+      session: session({ state: "cancelled" }),
+      memory: memory({ stopRequestedAt: Option.some(at("10:10")) }),
+    };
+
+    assert.deepStrictEqual(outcome(run({ ...cancelled, now: "10:10:59" })).commands, []);
+    assert.deepStrictEqual(outcome(run({ ...cancelled, now: "10:11" })).commands, ["KillBot"]);
+  });
+
+  it("stops waking once nothing runs", () => {
+    const result = run({ now: "12:00", botRunning: false, session: session({ state: "done" }) });
+
+    assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
+    assert.isTrue(Option.isNone(result.wakeAt));
+  });
+
+  it.prop(
+    "never moves an ended session",
+    [
+      BotSessionMessage,
+      Schema.Literals(["done", "not_admitted", "failed", "cancelled"]),
+      Schema.Boolean,
+    ],
+    ([message, state, botRunning]) =>
+      Option.isNone(
+        step({
+          session: session({ state }),
+          memory: memory(),
+          observed: { botRunning, now: at("12:00") },
+          message,
+        }).change,
+      ),
+  );
+});
