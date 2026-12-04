@@ -620,7 +620,10 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
               Effect.as(1),
               Effect.catchTag("BotSessionUnavailableError", (error) =>
                 Effect.as(
-                  Effect.logWarning("Overdue Bot Session did not answer the wake", error),
+                  Effect.logWarning(
+                    "Bot Session did not answer the wake; the sweep wakes it again next minute",
+                    error,
+                  ),
                   0,
                 ),
               ),

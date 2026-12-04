@@ -5,7 +5,7 @@ import { DeletionService } from "@meeting-assistant/core/transcripts";
 import { Effect } from "effect";
 
 const wakeOverdueBotSessions = MeetingsService.use((meetings) => meetings.wakeOverdue).pipe(
-  Effect.tap((woken) => Effect.logInfo("Overdue Bot Sessions woken", { woken })),
+  Effect.tap((woken) => Effect.logInfo("Due and active Bot Sessions woken", { woken })),
   Effect.asVoid,
 );
 
