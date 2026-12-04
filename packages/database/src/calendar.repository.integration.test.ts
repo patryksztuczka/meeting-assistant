@@ -1,19 +1,34 @@
+// @effect-diagnostics unstableApiUsage:off -- the Calendar sync suite hashes copies with SHA-256 from Crypto (defaults.random), and tsconfig.base.json does not list effect/Crypto in allowedUnstableApis yet.
 import { assert, describe, layer } from "@effect/vitest";
 import {
+  CalendarChanges,
   CalendarEventStore,
+  CalendarJob,
+  CalendarJobs,
+  CalendarSource,
+  CalendarSubscriptions,
+  CalendarSyncService,
   CalendarSyncStore,
   CopyChange,
   DeltaCursor,
+  FetchedEvent,
   GraphEventId,
   ICalUId,
   SubscriptionId,
 } from "@meeting-assistant/core/calendar";
-import type { CalendarEventData, MemberSyncState } from "@meeting-assistant/core/calendar";
+import type {
+  CalendarEventData,
+  DeltaPage,
+  MemberSyncState,
+  TimeWindow,
+} from "@meeting-assistant/core/calendar";
+import { EntraObjectId } from "@meeting-assistant/core/organization";
 import { UserId } from "@meeting-assistant/domain/identity/user";
-import { Array as Arr, DateTime, Effect, Layer, Option } from "effect";
+import { Array as Arr, Crypto, DateTime, Effect, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
 
 import { CalendarRepositoryLayer } from "./calendar.repository.ts";
+import { OrganizationRepositoryLayer } from "./organization.repository.ts";
 import { PgTestLayer } from "./testing/pg-test.ts";
 
 const CONCURRENT_MEMBERS = 6;
@@ -562,6 +577,242 @@ describe("CalendarSyncStore on Postgres", () => {
         yield* sync.completeRun(key, now);
 
         assert.isFalse(yield* sync.claimRun(key, now));
+      }),
+    );
+  });
+});
+
+const anaMailbox = EntraObjectId.make("00000000-0000-4000-8000-000000000001");
+
+const benMailbox = EntraObjectId.make("00000000-0000-4000-8000-000000000002");
+
+const graphEvents = new Map<string, CalendarEventData>();
+
+const doorbells: Array<ReadonlyArray<ICalUId>> = [];
+
+let nextDelta = Option.none<DeltaPage>();
+
+const graphKey = (mailbox: EntraObjectId, graphEventId: GraphEventId) =>
+  `${mailbox}/${graphEventId}`;
+
+const putInGraph = (mailbox: EntraObjectId, data: CalendarEventData) =>
+  Effect.sync(() => graphEvents.set(graphKey(mailbox, data.graphEventId), data));
+
+const dropFromGraph = (mailbox: EntraObjectId, graphEventId: GraphEventId) =>
+  Effect.sync(() => graphEvents.delete(graphKey(mailbox, graphEventId)));
+
+const overlaps = (data: CalendarEventData, window: TimeWindow) =>
+  DateTime.isLessThan(data.startsAt, window.to) && DateTime.isGreaterThan(data.endsAt, window.from);
+
+const ScriptedGraphLayer = Layer.mergeAll(
+  Layer.succeed(CalendarSource, {
+    getEvent: (mailbox, graphEventId) =>
+      Effect.sync(() =>
+        Option.match(Option.fromNullishOr(graphEvents.get(graphKey(mailbox, graphEventId))), {
+          onNone: () => FetchedEvent.cases.NotFound.make({}),
+          onSome: (found) => FetchedEvent.cases.Found.make({ event: found }),
+        }),
+      ),
+    listWindow: (mailbox, window) =>
+      Effect.sync(() =>
+        [...graphEvents].flatMap(([key, data]) =>
+          key.startsWith(`${mailbox}/`) && overlaps(data, window) ? [data] : [],
+        ),
+      ),
+    listOccurrences: () => Effect.succeed([]),
+    readChanges: () =>
+      Effect.sync(() =>
+        Option.getOrElse(nextDelta, () => ({
+          changed: [],
+          removed: [],
+          cursor: DeltaCursor.make("cursor-empty"),
+          fullListing: false,
+        })),
+      ),
+  }),
+  Layer.succeed(CalendarSubscriptions, {
+    enabled: false,
+    create: () => Effect.die("subscriptions are off in this suite"),
+    renew: () => Effect.die("subscriptions are off in this suite"),
+    reauthorize: () => Effect.die("subscriptions are off in this suite"),
+    remove: () => Effect.die("subscriptions are off in this suite"),
+  }),
+  Layer.succeed(CalendarJobs, { enqueue: () => Effect.void }),
+  Layer.succeed(CalendarChanges, {
+    publish: (iCalUIds) => Effect.sync(() => doorbells.push(iCalUIds)),
+  }),
+  Layer.succeed(
+    Crypto.Crypto,
+    Crypto.make({
+      randomBytes: (size) => new Uint8Array(size),
+      digest: (algorithm, data) =>
+        Effect.promise(() => crypto.subtle.digest(algorithm, new Uint8Array(data))).pipe(
+          Effect.map((digest) => new Uint8Array(digest)),
+        ),
+    }),
+  ),
+);
+
+const seedOrganization = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const connectedAt = DateTime.toDate(at("2026-12-01T00:00:00.000Z"));
+
+  yield* seedUsers;
+  yield* sql`update "organizations" set "connectedAt" = ${connectedAt}`;
+  yield* Effect.forEach(
+    [
+      { userId: ana, entraObjectId: anaMailbox },
+      { userId: ben, entraObjectId: benMailbox },
+    ],
+    ({ userId, entraObjectId }) => sql`
+      insert into "members" ("userId", "entraObjectId", "name", "email", "addresses", "joinedAt")
+      values (${userId}, ${entraObjectId}, ${userId}, ${`${userId}@contoso.com`},
+        ${[`${userId}@contoso.com`]}, ${connectedAt})
+    `,
+    { discard: true },
+  );
+});
+
+const CalendarSyncOnPostgres = CalendarSyncService.layer({
+  bootstrapAdminEmail: Option.none(),
+}).pipe(
+  Layer.provide([OrganizationRepositoryLayer, ScriptedGraphLayer]),
+  Layer.provideMerge(CalendarRepositoryLayer),
+  Layer.provideMerge(Layer.effectDiscard(seedOrganization).pipe(Layer.provideMerge(PgTestLayer))),
+);
+
+const startingIn = (minutes: number) =>
+  Effect.map(DateTime.now, (current) => ({
+    startsAt: DateTime.add(current, { minutes }),
+    endsAt: DateTime.add(current, { minutes: minutes + 30 }),
+  }));
+
+const doorbellCount = Effect.sync(() => doorbells.length);
+
+const eventChanged = (member: UserId, graphEventId: GraphEventId) =>
+  CalendarJob.cases.EventChanged.make({ memberId: member, eventId: graphEventId });
+
+describe("CalendarSyncService on Postgres", () => {
+  layer(CalendarSyncOnPostgres, { excludeTestServices: true })((it) => {
+    it.effect(
+      "raises the revision once per real change when two Members' copies arrive at once",
+      () =>
+        Effect.gen(function* () {
+          const sync = yield* CalendarSyncService;
+          const store = yield* CalendarEventStore;
+          const { iCalUId, id } = fresh();
+          const times = yield* startingIn(60);
+
+          yield* putInGraph(anaMailbox, event({ iCalUId, graphEventId: id(ana), ...times }));
+          yield* putInGraph(benMailbox, event({ iCalUId, graphEventId: id(ben), ...times }));
+
+          const before = yield* doorbellCount;
+          const both = [eventChanged(ana, id(ana)), eventChanged(ben, id(ben))];
+
+          yield* Effect.forEach(both, sync.run, { concurrency: "unbounded" });
+
+          assert.strictEqual(yield* revisionOf(iCalUId), 2);
+          assert.strictEqual((yield* doorbellCount) - before, 2);
+
+          yield* Effect.forEach([...both, ...both], sync.run, { concurrency: "unbounded" });
+
+          assert.strictEqual(yield* revisionOf(iCalUId), 2);
+          assert.strictEqual((yield* doorbellCount) - before, 2);
+          assert.strictEqual((yield* store.groups([iCalUId]))[0]?.copies.length, 2);
+        }),
+    );
+
+    it.effect("finds a move earlier and a deletion whose notifications were lost", () =>
+      Effect.gen(function* () {
+        const sync = yield* CalendarSyncService;
+        const store = yield* CalendarEventStore;
+        const moved = fresh();
+        const deleted = fresh();
+
+        const original = event({
+          iCalUId: moved.iCalUId,
+          graphEventId: moved.id(ana),
+          ...(yield* startingIn(60)),
+        });
+
+        yield* putInGraph(anaMailbox, original);
+        yield* putInGraph(
+          anaMailbox,
+          event({
+            iCalUId: deleted.iCalUId,
+            graphEventId: deleted.id(ana),
+            ...(yield* startingIn(90)),
+          }),
+        );
+        yield* sync.run(eventChanged(ana, moved.id(ana)));
+        yield* sync.run(eventChanged(ana, deleted.id(ana)));
+
+        const earlier = yield* startingIn(30);
+
+        yield* putInGraph(anaMailbox, {
+          ...original,
+          ...earlier,
+          lastModifiedAt: DateTime.add(original.lastModifiedAt, { minutes: 5 }),
+        });
+        yield* dropFromGraph(anaMailbox, deleted.id(ana));
+
+        yield* sync.run(CalendarJob.cases.ReconcileMember.make({ memberId: ana, horizon: "near" }));
+
+        const groups = yield* store.groups([moved.iCalUId, deleted.iCalUId]);
+
+        assert.deepStrictEqual(
+          groups.map((group) => ({
+            iCalUId: group.iCalUId,
+            revision: group.revision,
+            startsAt: group.copies.map((copy) => DateTime.formatIso(copy.startsAt)),
+          })),
+          [
+            {
+              iCalUId: moved.iCalUId,
+              revision: 2,
+              startsAt: [DateTime.formatIso(earlier.startsAt)],
+            },
+            { iCalUId: deleted.iCalUId, revision: 2, startsAt: [] },
+          ].toSorted((a, b) => a.iCalUId.localeCompare(b.iCalUId)),
+        );
+      }),
+    );
+
+    it.effect("keeps a meeting that delta reports Removed because it moved out of the window", () =>
+      Effect.gen(function* () {
+        const sync = yield* CalendarSyncService;
+        const store = yield* CalendarEventStore;
+        const { iCalUId, id } = fresh();
+        const original = event({ iCalUId, graphEventId: id(ana), ...(yield* startingIn(60)) });
+
+        yield* putInGraph(anaMailbox, original);
+        yield* sync.run(eventChanged(ana, id(ana)));
+
+        const later = yield* startingIn(20 * 24 * 60);
+
+        yield* putInGraph(anaMailbox, {
+          ...original,
+          ...later,
+          lastModifiedAt: DateTime.add(original.lastModifiedAt, { minutes: 5 }),
+        });
+
+        nextDelta = Option.some({
+          changed: [],
+          removed: [id(ana)],
+          cursor: DeltaCursor.make("cursor-after-move"),
+          fullListing: false,
+        });
+
+        yield* sync.run(CalendarJob.cases.ReconcileMember.make({ memberId: ana, horizon: "far" }));
+
+        nextDelta = Option.none();
+
+        const [group] = yield* store.groups([iCalUId]);
+
+        assert.deepStrictEqual(
+          group?.copies.map((copy) => DateTime.formatIso(copy.startsAt)),
+          [DateTime.formatIso(later.startsAt)],
+        );
       }),
     );
   });
