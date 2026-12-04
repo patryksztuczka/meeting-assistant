@@ -7,7 +7,6 @@ import {
   BotReportEnvelope,
 } from "@meeting-assistant/domain/meetings/bot-protocol";
 import type { LeaveReason } from "@meeting-assistant/domain/meetings/bot-protocol";
-import { BotSessionId } from "@meeting-assistant/domain/meetings/meeting";
 import type { BotSessionState, HistoryReason } from "@meeting-assistant/domain/meetings/meeting";
 import { DateTime, Duration, Option, Schema } from "effect";
 
@@ -25,10 +24,9 @@ export const TranscriptionOutcome = Schema.TaggedUnion({
 export type TranscriptionOutcome = typeof TranscriptionOutcome.Type;
 
 export const BotSessionMessage = Schema.TaggedUnion({
-  Arm: { botSessionId: BotSessionId },
   Wake: {},
-  Cancel: { botSessionId: BotSessionId, by: UserId },
-  TranscriptionFinished: { botSessionId: BotSessionId, outcome: TranscriptionOutcome },
+  Cancel: { by: UserId },
+  TranscriptionFinished: { outcome: TranscriptionOutcome },
   BotReported: { envelope: BotReportEnvelope },
 });
 
@@ -36,13 +34,12 @@ export type BotSessionMessage = typeof BotSessionMessage.Type;
 
 export type MailboxMessage = Extract<
   BotSessionMessage,
-  { readonly _tag: "Arm" | "Cancel" | "TranscriptionFinished" }
+  { readonly _tag: "Wake" | "Cancel" | "TranscriptionFinished" }
 >;
 
 const OptionalTime = Schema.OptionFromNullOr(Schema.DateTimeUtcFromString);
 
 export const DriverMemory = Schema.Struct({
-  botSessionId: BotSessionId,
   attempt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   attemptStartedAt: OptionalTime,
   lastReportAt: OptionalTime,
@@ -102,9 +99,8 @@ export const isEnded = (state: BotSessionState): boolean => ENDED_STATES.include
 export const isCancellable = (state: BotSessionState): boolean =>
   CANCELLABLE_STATES.includes(state);
 
-export const initialMemory = (botSessionId: BotSessionId, now: DateTime.Utc): DriverMemory => ({
-  botSessionId,
-  attempt: 0,
+export const rebuiltMemory = (session: BotSessionRecord, now: DateTime.Utc): DriverMemory => ({
+  attempt: session.attempt,
   attemptStartedAt: Option.some(now),
   lastReportAt: Option.none(),
   lastReportSeq: -1,
@@ -113,6 +109,19 @@ export const initialMemory = (botSessionId: BotSessionId, now: DateTime.Utc): Dr
   transcriptionRequestedAt: Option.none(),
   waitingSince: Option.none(),
 });
+
+export const memoryFor = (
+  kept: Option.Option<DriverMemory>,
+  session: BotSessionRecord,
+  now: DateTime.Utc,
+): DriverMemory =>
+  Option.match(
+    Option.filter(kept, (memory) => memory.attempt >= session.attempt),
+    {
+      onNone: () => rebuiltMemory(session, now),
+      onSome: (memory) => memory,
+    },
+  );
 
 interface Decision {
   readonly change: Option.Option<SessionChange>;
@@ -349,7 +358,6 @@ const onBotReported = (input: StepInput, envelope: BotReportEnvelope): Decision 
 
 const transition = (input: StepInput): Decision =>
   BotSessionMessage.match(input.message, {
-    Arm: () => keep(input.memory),
     Wake: () => keep(input.memory),
     Cancel: () => cancel(input),
     TranscriptionFinished: ({ outcome }) => finishTranscription(input, outcome),

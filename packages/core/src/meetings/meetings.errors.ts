@@ -11,7 +11,7 @@ export class RecordingPartRejectedError extends Schema.TaggedError<
   RecordingPartRejectedError,
   { readonly brand: unique symbol }
 >()("RecordingPartRejectedError", {
-  botSessionId: Schema.optionalKey(BotSessionId),
+  botSessionId: BotSessionId,
   attempt: Attempt,
   reason: Schema.Literals(["session_ended", "unknown_attempt"]),
 }) {}

@@ -1,15 +1,9 @@
-import type { BotSessionId } from "@meeting-assistant/domain/meetings/meeting";
 import { Context, DateTime, Effect, Layer, Option, Ref, Semaphore } from "effect";
 
 import { BotRunner } from "./bot-runner.ts";
 import { BotSessionHost } from "./bot-session-host.ts";
-import {
-  BotCommand,
-  BotSessionMessage,
-  initialMemory,
-  isEnded,
-  step,
-} from "./bot-session-machine.ts";
+import { BotCommand, isEnded, memoryFor, step } from "./bot-session-machine.ts";
+import type { BotSessionMessage } from "./bot-session-machine.ts";
 import type { DriverMemory, Step, StepInput } from "./bot-session-machine.ts";
 import { botSessionTiming } from "./bot-session-timing.ts";
 import { MeetingStore } from "./meeting.store.ts";
@@ -25,15 +19,6 @@ export interface BotSessionDriverApi {
     part: RecordingPart,
   ) => Effect.Effect<void, RecordingPartRejectedError | BotSessionUnavailableError>;
 }
-
-const addressOf = (message: BotSessionMessage): Option.Option<BotSessionId> =>
-  BotSessionMessage.match(message, {
-    Arm: ({ botSessionId }) => Option.some(botSessionId),
-    Cancel: ({ botSessionId }) => Option.some(botSessionId),
-    TranscriptionFinished: ({ botSessionId }) => Option.some(botSessionId),
-    Wake: () => Option.none(),
-    BotReported: () => Option.none(),
-  });
 
 const applyChange = (session: BotSessionRecord, change: SessionChange): BotSessionRecord => ({
   ...session,
@@ -57,28 +42,32 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
     make: Effect.gen(function* () {
       const store = yield* MeetingStore;
       const host = yield* BotSessionHost;
+      const { botSessionId } = host;
       const runner = yield* BotRunner;
       const archive = yield* RecordingArchive;
       const publisher = yield* RecordingStoppedPublisher;
       const loaded = yield* Ref.make(Option.none<BotSessionRecord>());
       const oneAtATime = yield* Semaphore.make(1);
 
-      const load = Effect.fnUntraced(function* (id: BotSessionId) {
-        const session = yield* store.loadBotSession(id);
+      const load = Effect.gen(function* () {
+        const session = yield* store.loadBotSession(botSessionId);
 
         yield* Ref.set(loaded, session);
 
         return session;
       });
 
-      const current = Effect.fnUntraced(function* (id: BotSessionId) {
+      const current = Effect.gen(function* () {
         const kept = yield* Ref.get(loaded);
 
-        return Option.exists(kept, (session) => session.id === id) ? kept : yield* load(id);
+        return Option.isSome(kept) ? kept : yield* load;
       });
 
-      const unavailable = (botSessionId: BotSessionId, cause: string) =>
+      const unavailable = (cause: string) =>
         new BotSessionUnavailableError({ botSessionId, cause });
+
+      const wakeSoon = (now: DateTime.Utc) =>
+        host.wakeAt(Option.some(DateTime.addDuration(now, botSessionTiming.wakeEvery)));
 
       const commitOnce = Effect.fnUntraced(function* (input: StepInput) {
         const decided = step(input);
@@ -88,6 +77,9 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
         }
 
         const change = decided.change.value;
+
+        yield* wakeSoon(input.observed.now);
+
         const result = yield* store.commitChange(input.session.id, input.session.version, change);
 
         if (result === "stale") {
@@ -106,10 +98,10 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
           return first.value;
         }
 
-        const fresh = yield* load(input.session.id);
+        const fresh = yield* load;
 
         if (Option.isNone(fresh)) {
-          return yield* unavailable(input.session.id, "the Bot Session disappeared while deciding");
+          return yield* unavailable("the Bot Session disappeared while deciding");
         }
 
         const second = yield* commitOnce({ ...input, session: fresh.value });
@@ -117,10 +109,7 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
         if (Option.isNone(second)) {
           yield* Ref.set(loaded, Option.none());
 
-          return yield* unavailable(
-            input.session.id,
-            "the Bot Session changed twice while deciding",
-          );
+          return yield* unavailable("the Bot Session changed twice while deciding");
         }
 
         return second.value;
@@ -128,7 +117,7 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
 
       const requestTranscription = (memory: DriverMemory, now: DateTime.Utc) =>
         publisher
-          .publish({ botSessionId: memory.botSessionId })
+          .publish({ botSessionId })
           .pipe(
             Effect.catchTag("RecordingStoppedPublishError", (error) =>
               Effect.logWarning(
@@ -138,9 +127,7 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
                 Effect.andThen(
                   host.saveMemory({ ...memory, transcriptionRequestedAt: Option.none() }),
                 ),
-                Effect.andThen(
-                  host.wakeAt(Option.some(DateTime.addDuration(now, botSessionTiming.wakeEvery))),
-                ),
+                Effect.andThen(wakeSoon(now)),
               ),
             ),
           );
@@ -162,33 +149,20 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
 
       const receive = Effect.fn("BotSessionDriver.receive")(function* (message: BotSessionMessage) {
         const now = yield* DateTime.now;
-        const stored = yield* host.loadMemory;
-
-        const memory = Option.orElse(stored, () =>
-          Option.map(addressOf(message), (id) => initialMemory(id, now)),
-        );
-
-        if (Option.isNone(memory)) {
-          return yield* Effect.logInfo("Bot Session message without driver memory ignored", {
-            message: message._tag,
-          });
-        }
-
-        const session = yield* current(memory.value.botSessionId);
+        const session = yield* current;
 
         if (Option.isNone(session)) {
           yield* host.forget;
 
-          return yield* Effect.logWarning("Bot Session to drive not found", {
-            botSessionId: memory.value.botSessionId,
-          });
+          return yield* Effect.logWarning("Bot Session to drive not found", { botSessionId });
         }
 
+        const kept = yield* host.loadMemory;
         const observation = yield* runner.observe;
 
         const decided = yield* decide({
           session: session.value,
-          memory: memory.value,
+          memory: memoryFor(kept, session.value, now),
           observed: { botRunning: observation.running, now },
           message,
         });
@@ -218,21 +192,35 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
           }
         }).pipe(oneAtATime.withPermits(1));
 
+      const currentAttempt = Effect.gen(function* () {
+        const kept = yield* host.loadMemory;
+
+        if (Option.isSome(kept)) {
+          return Option.some(kept.value.attempt);
+        }
+
+        const session = yield* current;
+
+        return Option.map(
+          Option.filter(session, (active) => !isEnded(active.state)),
+          (active) => active.attempt,
+        );
+      });
+
       const acceptRecordingPart = Effect.fn("BotSessionDriver.acceptRecordingPart")(function* (
         part: RecordingPart,
       ) {
-        const stored = yield* host.loadMemory;
+        const attempt = yield* currentAttempt;
 
-        if (Option.isNone(stored)) {
+        if (Option.isNone(attempt)) {
           return yield* new RecordingPartRejectedError({
+            botSessionId,
             attempt: part.attempt,
             reason: "session_ended",
           });
         }
 
-        const { botSessionId, attempt } = stored.value;
-
-        if (part.attempt > attempt) {
+        if (part.attempt > attempt.value) {
           return yield* new RecordingPartRejectedError({
             botSessionId,
             attempt: part.attempt,
@@ -242,7 +230,7 @@ export class BotSessionDriver extends Context.Service<BotSessionDriver, BotSessi
 
         const session = yield* Ref.get(loaded);
 
-        if (Option.exists(session, (kept) => kept.id === botSessionId && isEnded(kept.state))) {
+        if (Option.exists(session, (kept) => isEnded(kept.state))) {
           return yield* new RecordingPartRejectedError({
             botSessionId,
             attempt: part.attempt,

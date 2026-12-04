@@ -173,7 +173,7 @@ describe("MeetingsService.sendBot", () => {
             const sent = yield* service.sendBot(ana, link);
 
             assert.strictEqual(sent.id, meetingId);
-            assert.deepStrictEqual(yield* Ref.get(mailbox.sent), ["Arm:second"]);
+            assert.deepStrictEqual(yield* Ref.get(mailbox.sent), ["Wake:second"]);
           }),
       );
 
@@ -203,7 +203,7 @@ describe("MeetingsService.sendBot", () => {
     }),
   );
 
-  it.effect("returns the Meeting even when its Bot Session did not answer the arm", () =>
+  it.effect("returns the Meeting even when its Bot Session did not answer the wake", () =>
     withService(
       {
         ...findsOnly(meeting([recording])),
@@ -410,7 +410,7 @@ describe("MeetingsService for Transcripts and the sweep", () => {
           const armed = yield* service.rearmOverdue;
 
           assert.strictEqual(armed, 1);
-          assert.deepStrictEqual(yield* Ref.get(mailbox.sent), ["Arm:first"]);
+          assert.deepStrictEqual(yield* Ref.get(mailbox.sent), ["Wake:first"]);
         }),
     ),
   );

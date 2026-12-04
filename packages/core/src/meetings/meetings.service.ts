@@ -164,8 +164,8 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         return found.value;
       });
 
-      const arm = (botSessionId: BotSessionId) =>
-        mailbox.send(botSessionId, BotSessionMessage.cases.Arm.make({ botSessionId }));
+      const wake = (botSessionId: BotSessionId) =>
+        mailbox.send(botSessionId, BotSessionMessage.cases.Wake.make({}));
 
       const sendBot = Effect.fn("MeetingsService.sendBot")(function* (
         owner: User,
@@ -185,9 +185,9 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
           rules: { lobbyTimeout: policy.lobbyTimeout, leaveRules: policy.leaveRules },
         });
 
-        yield* arm(sent.botSessionId).pipe(
+        yield* wake(sent.botSessionId).pipe(
           Effect.catchTag("BotSessionUnavailableError", (error) =>
-            Effect.logWarning("Notetaker sent but not armed; the sweep arms it again", error),
+            Effect.logWarning("Notetaker sent but not woken; the sweep wakes it again", error),
           ),
         );
 
@@ -214,7 +214,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         }
 
         yield* mailbox
-          .send(botSessionId, BotSessionMessage.cases.Cancel.make({ botSessionId, by: userId }))
+          .send(botSessionId, BotSessionMessage.cases.Cancel.make({ by: userId }))
           .pipe(Effect.mapError(() => new BotSessionUnreachableError({ meetingId: id })));
 
         return toMeeting(yield* findOwned(userId, id));
@@ -266,10 +266,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         id: BotSessionId,
         outcome: TranscriptionOutcome,
       ) {
-        yield* mailbox.send(
-          id,
-          BotSessionMessage.cases.TranscriptionFinished.make({ botSessionId: id, outcome }),
-        );
+        yield* mailbox.send(id, BotSessionMessage.cases.TranscriptionFinished.make({ outcome }));
       });
 
       const rearmOverdue = Effect.gen(function* () {
@@ -279,11 +276,11 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         const armed = yield* Effect.forEach(
           overdue,
           (botSessionId) =>
-            arm(botSessionId).pipe(
+            wake(botSessionId).pipe(
               Effect.as(1),
               Effect.catchTag("BotSessionUnavailableError", (error) =>
                 Effect.as(
-                  Effect.logWarning("Overdue Bot Session did not answer the arm", error),
+                  Effect.logWarning("Overdue Bot Session did not answer the wake", error),
                   0,
                 ),
               ),

@@ -3,7 +3,7 @@ import { UserId } from "@meeting-assistant/domain/identity/user";
 import { BotReport } from "@meeting-assistant/domain/meetings/bot-protocol";
 import type { BotReportEnvelope } from "@meeting-assistant/domain/meetings/bot-protocol";
 import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
-import { DateTime, Duration, Effect, Layer, Option, Ref } from "effect";
+import { DateTime, Duration, Effect, Exit, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
 import { defaultOrganizationPolicy } from "../organization/index.ts";
@@ -50,8 +50,6 @@ const scheduledSession: BotSessionRecord = {
 
 const ana = UserId.make("user-ana");
 
-const arm = BotSessionMessage.cases.Arm.make({ botSessionId });
-
 const wake = BotSessionMessage.cases.Wake.make({});
 
 const reported = (attempt: number, seq: number, report: BotReport) => {
@@ -79,6 +77,7 @@ interface WorldOptions {
   readonly store?: (world: World) => Partial<MeetingStoreApi>;
   readonly startFails?: boolean;
   readonly archiveFails?: boolean;
+  readonly saveFailsOnce?: boolean;
 }
 
 interface World {
@@ -88,6 +87,7 @@ interface World {
   readonly alarm: Ref.Ref<Option.Option<DateTime.Utc>>;
   readonly running: Ref.Ref<boolean>;
   readonly publishFails: Ref.Ref<boolean>;
+  readonly saveFails: Ref.Ref<boolean>;
   readonly log: Ref.Ref<ReadonlyArray<string>>;
 }
 
@@ -130,12 +130,19 @@ const makeWorld = (options: WorldOptions) =>
       alarm: yield* Ref.make(Option.none<DateTime.Utc>()),
       running: yield* Ref.make(options.running ?? false),
       publishFails: yield* Ref.make(false),
+      saveFails: yield* Ref.make(options.saveFailsOnce ?? false),
       log: yield* Ref.make<ReadonlyArray<string>>([]),
     };
 
     const host = Layer.succeed(BotSessionHost, {
+      botSessionId,
       loadMemory: Ref.get(world.memory),
-      saveMemory: (memory) => Ref.set(world.memory, Option.some(memory)),
+      saveMemory: (memory) =>
+        Effect.flatMap(Ref.getAndSet(world.saveFails, false), (fails) =>
+          fails
+            ? Effect.die("the Durable Object was evicted")
+            : Ref.set(world.memory, Option.some(memory)),
+        ),
       wakeAt: (wakeAt) => Ref.set(world.alarm, wakeAt),
       forget: Effect.andThen(
         Ref.set(world.memory, Option.none()),
@@ -196,7 +203,7 @@ describe("BotSessionDriver.receive", () => {
       yield* atTime("10:00");
       const { world, driver } = yield* makeWorld({});
 
-      yield* driver.receive(arm);
+      yield* driver.receive(wake);
 
       assert.deepStrictEqual(yield* Ref.get(world.log), ["commit:starting:bot_started", "start:1"]);
       assert.strictEqual((yield* memoryOf(world)).attempt, 1);
@@ -204,24 +211,24 @@ describe("BotSessionDriver.receive", () => {
     }),
   );
 
-  it.effect("starts one Bot however often it is armed", () =>
+  it.effect("starts one Bot however often it is woken", () =>
     Effect.gen(function* () {
       yield* atTime("10:00");
       const { world, driver } = yield* makeWorld({});
 
-      yield* driver.receive(arm);
-      yield* driver.receive(arm);
+      yield* driver.receive(wake);
+      yield* driver.receive(wake);
 
       assert.deepStrictEqual(yield* Ref.get(world.log), ["commit:starting:bot_started", "start:1"]);
     }),
   );
 
-  it.effect("waits for the scheduled time when armed early", () =>
+  it.effect("waits for the scheduled time when woken early", () =>
     Effect.gen(function* () {
       yield* atTime("09:40");
       const { world, driver } = yield* makeWorld({});
 
-      yield* driver.receive(arm);
+      yield* driver.receive(wake);
 
       assert.deepStrictEqual(yield* Ref.get(world.log), []);
       assert.strictEqual(iso(Option.getOrThrow(yield* Ref.get(world.alarm))), iso(at("10:00")));
@@ -233,7 +240,7 @@ describe("BotSessionDriver.receive", () => {
       yield* atTime("10:00");
       const { world, driver } = yield* makeWorld({});
 
-      yield* driver.receive(arm);
+      yield* driver.receive(wake);
       yield* Ref.set(world.postgresUp, false);
       yield* atTime("10:00:10");
       yield* driver.receive(heartbeat(1, 0));
@@ -250,7 +257,7 @@ describe("BotSessionDriver.receive", () => {
       yield* atTime("10:00");
       const { world, driver } = yield* makeWorld({});
 
-      yield* driver.receive(arm);
+      yield* driver.receive(wake);
       yield* Ref.update(world.postgres, (session) => ({
         ...session,
         version: session.version + 5,
@@ -273,7 +280,7 @@ describe("BotSessionDriver.receive", () => {
         }),
       });
 
-      const error = yield* Effect.flip(driver.receive(arm));
+      const error = yield* Effect.flip(driver.receive(wake));
 
       assert.strictEqual(error._tag, "BotSessionUnavailableError");
       assert.deepStrictEqual(yield* Ref.get(world.log), []);
@@ -285,7 +292,7 @@ describe("BotSessionDriver.receive", () => {
       yield* atTime("10:00");
       const { world, driver } = yield* makeWorld({ startFails: true });
 
-      yield* driver.receive(arm);
+      yield* driver.receive(wake);
       yield* atTime("10:00:15");
       yield* driver.receive(wake);
 
@@ -306,7 +313,7 @@ describe("BotSessionDriver.receive", () => {
       });
 
       yield* Ref.set(world.publishFails, true);
-      yield* driver.receive(arm);
+      yield* driver.receive(wake);
 
       assert.strictEqual(iso(Option.getOrThrow(yield* Ref.get(world.alarm))), iso(at("11:00:15")));
 
@@ -327,10 +334,9 @@ describe("BotSessionDriver.receive", () => {
         session: { ...scheduledSession, state: "processing" },
       });
 
-      yield* driver.receive(arm);
+      yield* driver.receive(wake);
       yield* driver.receive(
         BotSessionMessage.cases.TranscriptionFinished.make({
-          botSessionId,
           outcome: TranscriptionOutcome.cases.Transcribed.make({}),
         }),
       );
@@ -354,7 +360,7 @@ describe("BotSessionDriver.receive", () => {
         running: true,
       });
 
-      yield* driver.receive(BotSessionMessage.cases.Cancel.make({ botSessionId, by: ana }));
+      yield* driver.receive(BotSessionMessage.cases.Cancel.make({ by: ana }));
 
       assert.deepStrictEqual(yield* Ref.get(world.log), [
         "commit:cancelled:cancelled_by_owner",
@@ -363,14 +369,142 @@ describe("BotSessionDriver.receive", () => {
     }),
   );
 
-  it.effect("ignores a wake it cannot place when it has no memory", () =>
+  it.effect(
+    "rebuilds lost memory from Postgres and restarts a lost Bot with the next attempt",
+    () =>
+      Effect.gen(function* () {
+        yield* atTime("10:30");
+
+        const { world, driver } = yield* makeWorld({
+          session: {
+            ...scheduledSession,
+            state: "recording",
+            attempt: 2,
+            recordingStartedAt: Option.some(at("10:05")),
+          },
+        });
+
+        yield* driver.receive(wake);
+
+        assert.deepStrictEqual(yield* Ref.get(world.log), [
+          "commit:recording:container_lost",
+          "start:3",
+        ]);
+        assert.strictEqual((yield* memoryOf(world)).attempt, 3);
+        assert.strictEqual((yield* Ref.get(world.postgres)).attempt, 3);
+      }),
+  );
+
+  it.effect("rebuilds lost memory and leaves a running Bot alone", () =>
     Effect.gen(function* () {
       yield* atTime("10:30");
-      const { world, driver } = yield* makeWorld({ running: true });
+
+      const { world, driver } = yield* makeWorld({
+        session: {
+          ...scheduledSession,
+          state: "recording",
+          attempt: 2,
+          recordingStartedAt: Option.some(at("10:05")),
+        },
+        running: true,
+      });
+
+      yield* driver.receive(wake);
+      yield* atTime("10:30:10");
+      yield* driver.receive(heartbeat(2, 40));
+
+      const memory = yield* memoryOf(world);
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), []);
+      assert.strictEqual(memory.attempt, 2);
+      assert.strictEqual(memory.lastReportSeq, 40);
+      assert.strictEqual(iso(Option.getOrThrow(yield* Ref.get(world.alarm))), iso(at("10:30:25")));
+    }),
+  );
+
+  it.effect("takes a report without memory instead of dropping it", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:01");
+
+      const { world, driver } = yield* makeWorld({
+        session: { ...scheduledSession, state: "starting", attempt: 1 },
+        running: true,
+      });
+
+      yield* driver.receive(reported(1, 0, BotReport.cases.InLobby.make({})));
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), ["commit:in_lobby:lobby_reached"]);
+    }),
+  );
+
+  it.effect("drops memory that is behind the attempt in Postgres", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:30");
+
+      const { world, driver } = yield* makeWorld({
+        session: {
+          ...scheduledSession,
+          state: "recording",
+          attempt: 2,
+          recordingStartedAt: Option.some(at("10:05")),
+        },
+        memory: Option.some({
+          attempt: 1,
+          attemptStartedAt: Option.some(at("10:00")),
+          lastReportAt: Option.some(at("10:29:55")),
+          lastReportSeq: 12,
+          restarts: [],
+          stopRequestedAt: Option.none(),
+          transcriptionRequestedAt: Option.none(),
+          waitingSince: Option.none(),
+        }),
+      });
+
+      yield* driver.receive(wake);
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), [
+        "commit:recording:container_lost",
+        "start:3",
+      ]);
+    }),
+  );
+
+  it.effect("leaves an alarm when it stops between the commit and saving its memory", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:00");
+      const { world, driver } = yield* makeWorld({ saveFailsOnce: true });
+
+      const stopped = yield* Effect.exit(driver.receive(wake));
+
+      assert.isTrue(Exit.hasDies(stopped));
+      assert.strictEqual((yield* Ref.get(world.postgres)).state, "starting");
+      assert.isTrue(Option.isNone(yield* Ref.get(world.memory)));
+      assert.strictEqual(iso(Option.getOrThrow(yield* Ref.get(world.alarm))), iso(at("10:00:15")));
+
+      const restarted = yield* makeWorld({ session: yield* Ref.get(world.postgres) });
+      yield* atTime("10:00:15");
+      yield* restarted.driver.receive(wake);
+
+      assert.deepStrictEqual(yield* Ref.get(restarted.world.log), [
+        "commit:starting:container_lost",
+        "start:2",
+      ]);
+      assert.strictEqual((yield* memoryOf(restarted.world)).attempt, 2);
+    }),
+  );
+
+  it.effect("forgets its memory when the Bot Session no longer exists", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:30");
+
+      const { world, driver } = yield* makeWorld({
+        store: () => ({ loadBotSession: () => Effect.succeedNone }),
+      });
 
       yield* driver.receive(wake);
 
       assert.deepStrictEqual(yield* Ref.get(world.log), []);
+      assert.isTrue(Option.isNone(yield* Ref.get(world.alarm)));
     }),
   );
 });
@@ -389,7 +523,7 @@ describe("BotSessionDriver.acceptRecordingPart", () => {
       yield* atTime("10:00");
       const setup = yield* makeWorld({});
 
-      yield* setup.driver.receive(arm);
+      yield* setup.driver.receive(wake);
 
       for (let next = 2; next <= attempt; next += 1) {
         yield* Ref.set(setup.world.running, false);
@@ -447,7 +581,7 @@ describe("BotSessionDriver.acceptRecordingPart", () => {
     Effect.gen(function* () {
       const { driver } = yield* started(1);
 
-      yield* driver.receive(BotSessionMessage.cases.Cancel.make({ botSessionId, by: ana }));
+      yield* driver.receive(BotSessionMessage.cases.Cancel.make({ by: ana }));
       assert.strictEqual(
         yield* rejection(driver.acceptRecordingPart(chunk(1, 0))),
         "session_ended",
@@ -460,10 +594,48 @@ describe("BotSessionDriver.acceptRecordingPart", () => {
       yield* atTime("10:00");
       const { driver } = yield* makeWorld({ archiveFails: true });
 
-      yield* driver.receive(arm);
+      yield* driver.receive(wake);
       const error = yield* Effect.flip(driver.acceptRecordingPart(chunk(1, 0)));
 
       assert.strictEqual(error._tag, "BotSessionUnavailableError");
+    }),
+  );
+
+  it.effect("keeps audio from the attempt in Postgres when its memory was lost", () =>
+    Effect.gen(function* () {
+      yield* atTime("10:30");
+
+      const { world, driver } = yield* makeWorld({
+        session: {
+          ...scheduledSession,
+          state: "recording",
+          attempt: 2,
+          recordingStartedAt: Option.some(at("10:05")),
+        },
+      });
+
+      yield* driver.acceptRecordingPart(chunk(2, 9));
+
+      assert.deepStrictEqual(yield* Ref.get(world.log), ["put:AudioChunk:2:9"]);
+      assert.strictEqual(
+        yield* rejection(driver.acceptRecordingPart(chunk(3, 0))),
+        "unknown_attempt",
+      );
+    }),
+  );
+
+  it.effect("refuses a part for an ended Bot Session whose memory is gone", () =>
+    Effect.gen(function* () {
+      yield* atTime("11:30");
+
+      const { driver } = yield* makeWorld({
+        session: { ...scheduledSession, state: "done", attempt: 1 },
+      });
+
+      assert.strictEqual(
+        yield* rejection(driver.acceptRecordingPart(chunk(1, 0))),
+        "session_ended",
+      );
     }),
   );
 });

@@ -10,6 +10,7 @@ import {
   BotCommand,
   BotSessionMessage,
   TranscriptionOutcome,
+  memoryFor,
   step,
 } from "./bot-session-machine.ts";
 import type { DriverMemory, Step } from "./bot-session-machine.ts";
@@ -48,7 +49,6 @@ const recordingSince = (time: string, overrides: Partial<BotSessionRecord> = {})
   session({ state: "recording", recordingStartedAt: Option.some(at(time)), ...overrides });
 
 const memory = (overrides: Partial<DriverMemory> = {}): DriverMemory => ({
-  botSessionId,
   attempt: 1,
   attemptStartedAt: Option.some(at("10:00")),
   lastReportAt: Option.some(at("10:00")),
@@ -62,12 +62,7 @@ const memory = (overrides: Partial<DriverMemory> = {}): DriverMemory => ({
 
 const wake = BotSessionMessage.cases.Wake.make({});
 
-const arm = BotSessionMessage.cases.Arm.make({ botSessionId });
-
-const cancel = BotSessionMessage.cases.Cancel.make({
-  botSessionId,
-  by: UserId.make("user-ana"),
-});
+const cancel = BotSessionMessage.cases.Cancel.make({ by: UserId.make("user-ana") });
 
 const reported = (attempt: number, seq: number, report: BotReport) =>
   BotSessionMessage.cases.BotReported.make({
@@ -75,7 +70,6 @@ const reported = (attempt: number, seq: number, report: BotReport) =>
   });
 
 const transcribed = BotSessionMessage.cases.TranscriptionFinished.make({
-  botSessionId,
   outcome: TranscriptionOutcome.cases.Transcribed.make({}),
 });
 
@@ -109,9 +103,70 @@ const launchOf = (result: Step): BotLaunch => {
   return command.launch;
 };
 
+describe("memoryFor", () => {
+  it("rebuilds memory from the attempt in Postgres when none is kept", () => {
+    const rebuilt = memoryFor(
+      Option.none(),
+      session({ state: "recording", attempt: 4 }),
+      at("10:30"),
+    );
+
+    assert.strictEqual(rebuilt.attempt, 4);
+    assert.strictEqual(iso(Option.getOrThrow(rebuilt.attemptStartedAt)), iso(at("10:30")));
+    assert.isTrue(Option.isNone(rebuilt.lastReportAt));
+    assert.strictEqual(rebuilt.lastReportSeq, -1);
+    assert.deepStrictEqual(rebuilt.restarts, []);
+  });
+
+  it("keeps memory that is at the attempt in Postgres", () => {
+    const kept = memory({ attempt: 4, lastReportSeq: 9 });
+
+    assert.strictEqual(memoryFor(Option.some(kept), session({ attempt: 4 }), at("10:30")), kept);
+  });
+
+  it("rebuilds memory that is behind the attempt in Postgres", () => {
+    const rebuilt = memoryFor(
+      Option.some(memory({ attempt: 3, lastReportSeq: 9 })),
+      session({ attempt: 4 }),
+      at("10:30"),
+    );
+
+    assert.strictEqual(rebuilt.attempt, 4);
+    assert.strictEqual(rebuilt.lastReportSeq, -1);
+  });
+
+  it("restarts a lost Bot after rebuilt memory with an attempt it never used", () => {
+    const now = "10:30";
+    const recording = recordingSince("10:05", { attempt: 4 });
+
+    const result = run({
+      now,
+      botRunning: false,
+      session: recording,
+      memory: memoryFor(Option.none(), recording, at(now)),
+    });
+
+    assert.strictEqual(launchOf(result).attempt, 5);
+  });
+
+  it("gives a running Bot time to report after rebuilt memory", () => {
+    const recording = recordingSince("10:05", { attempt: 4 });
+    const rebuilt = memoryFor(Option.none(), recording, at("10:30"));
+
+    assert.deepStrictEqual(
+      outcome(run({ now: "10:31:59", session: recording, memory: rebuilt })).commands,
+      [],
+    );
+    assert.deepStrictEqual(
+      outcome(run({ now: "10:32", session: recording, memory: rebuilt })).commands,
+      ["KillBot", "StartBot"],
+    );
+  });
+});
+
 describe("step: scheduled", () => {
   it("waits for the scheduled time", () => {
-    const result = run({ now: "09:58", botRunning: false, message: arm });
+    const result = run({ now: "09:58", botRunning: false, message: wake });
 
     assert.deepStrictEqual(outcome(result), { state: null, reason: null, commands: [] });
     assert.strictEqual(iso(Option.getOrThrow(result.wakeAt)), iso(at("10:00")));
@@ -121,7 +176,7 @@ describe("step: scheduled", () => {
     const result = run({
       now: "10:00",
       botRunning: false,
-      message: arm,
+      message: wake,
       memory: memory({ attempt: 0, lastReportAt: Option.none(), lastReportSeq: -1 }),
     });
 
@@ -728,7 +783,6 @@ describe("step: processing", () => {
       session: session({ state: "processing" }),
       memory: memory({ transcriptionRequestedAt: Option.some(at("11:00")) }),
       message: BotSessionMessage.cases.TranscriptionFinished.make({
-        botSessionId,
         outcome: TranscriptionOutcome.cases.TranscriptionFailed.make({
           reason: "empty_recording",
           detail: "no chunks",
