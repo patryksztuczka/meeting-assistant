@@ -17,7 +17,6 @@ The [README](../README.md) has the quickstart. The runbooks:
 - [Deploy](operations/deploy.md): Alchemy, the container, the Cloudflare alternative, the database and the mail transport
 - [CI](operations/ci.md): the stages and what each one checks
 - [Keep or cut](../.agents/skills/keep-or-cut/SKILL.md): set up a fresh copy of the template: rename the project, keep or cut each part, apply the GitHub settings. The skill deletes itself when it is done
-- [Pull request evidence](operations/pr-evidence.md): upload screenshots and recordings to R2 and paste them into a pull request
 
 ## I work on this repository
 

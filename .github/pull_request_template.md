@@ -24,8 +24,7 @@ a migration, a secret to set in the Alchemy stack, a deploy step. -->
 result, and for a UI change the verify-web evidence (screenshot, log excerpt). Write
 "inconclusive" next to anything you could not run, and say why. "Tests pass" alone is not evidence,
 and pnpm verify does not replace checking the affected behavior. Say whether you ran
-pnpm test:integration. Upload screenshots and recordings with pnpm -s pr-evidence <files> and paste
-the Markdown it prints, or drag them into this description. Put screenshots in a table, before on
+pnpm test:integration. Drag screenshots and recordings into this description. Put screenshots in a table, before on
 the left and after on the right, one row per screen. Never commit them. Show synthetic data
 only. Example:
 

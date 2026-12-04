@@ -87,7 +87,7 @@ Save screenshots and recordings to `.scratch/evidence/` (gitignored). Name each 
 - the screenshot and recording paths, embedded when the host renders them,
 - the lines from `.dev/logs/api.log` or `.dev/logs/web.log` that cover your requests, and any error or warning there or in `agent-browser errors` and `console`.
 
-For a pull request, upload the same files with `pnpm -s pr-evidence` (the `file-pr` skill). When that upload is not set up, the chat is the only place the user sees them, so embed them there.
+The chat is the only place the user sees them, so embed them there, also for a pull request (the `file-pr` skill).
 
 If you could not drive a step, say which and why. "Verified" without this evidence is a claim, not a result.
 

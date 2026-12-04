@@ -51,7 +51,6 @@ When a project starts from this template, the `keep-or-cut` skill rewrites this 
 | `pnpm dev:status`, `pnpm dev:stop`, `pnpm db:down`    | show or stop the dev stack of this checkout; `db:down` also stops its Postgres                                                                                                     |
 | `pnpm cli <command>`                                  | runs `apps/cli` (`db migrate`, `openapi`, `health`) against this checkout's database and api                                                                                       |
 | `pnpm -s device <command>`                            | runs agent-device, which drives the iOS simulator and the Android emulator for the `verify-mobile` skill ([mobile](docs/operations/mobile.md#drive-it-with-agent-device))          |
-| `pnpm pr-evidence <files>`                            | uploads screenshots and recordings to the R2 bucket and prints the Markdown for a pull request ([pr-evidence](docs/operations/pr-evidence.md))                                     |
 | `pnpm sources:fetch`                                  | clones the pinned sources of Effect, Alchemy and better-auth into `.repos/`                                                                                                        |
 | `pnpm run deploy`                                     | builds, migrates, then `alchemy deploy` of the container stack `apps/infra/alchemy.run.ts`. Plain `pnpm deploy` is pnpm's own command                                              |
 | `pnpm init:project -- --name <name> --scope <@scope>` | renames the project, the package scope and the service-id prefix                                                                                                                   |
@@ -108,7 +107,7 @@ These cannot be undone with a revert, or they weaken the checks the after-the-fa
 - Never `--no-verify`, `git commit -n`, `HUSKY=0`, `VP_GIT_HOOKS=0` or another hook bypass. `.claude/hooks/block-no-verify.mjs` blocks them. A failing hook is work: fix the cause.
 - Never weaken a check to make your own change pass: no deleted or skipped test, no raised timeout, no `oxlint-disable` without a reason on the same line, no `@ts-expect-error` without one.
 - Never commit secrets, `.env*` files, generated output or customer data.
-- Never commit screenshots or recordings: a pull request shows them only as links printed by `pnpm -s pr-evidence`, and without that upload they go in the chat.
+- Never commit screenshots or recordings: they go in the chat, and the owner drags them into a pull request.
 - Never force-push, rewrite published history, merge, or deploy unless the user asks.
 
 ### Needs owner sign-off
