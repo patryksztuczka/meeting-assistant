@@ -29,7 +29,7 @@ A person from another company who was invited into the Microsoft tenant. Microso
 _Avoid_: Guest (alone: in Meetings a guest is how the Notetaker joins a meeting), external user
 
 **Directory sync**:
-Reading the Organization's people from Microsoft Entra, so that a person added to the tenant becomes a Member. The first one runs right after Admin Consent.
+Reading the Organization's people from Microsoft Entra: a person added to the tenant becomes a Member, and one who left stops being a Member. The first one runs right after Admin Consent.
 _Avoid_: Import, member sync, provisioning
 
 **Admin**:

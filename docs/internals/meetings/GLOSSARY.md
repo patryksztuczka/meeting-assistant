@@ -1,6 +1,6 @@
 # Meetings
 
-Which meetings a Notetaker attends, for whom, and what happened when it tried. Meetings turns Calendar Events into Meetings, runs a Bot Session for each attempt to attend, and keeps the Recording and the Speaker Timeline the Bot produces.
+Which meetings a Notetaker attends, for whom, and what happened when it tried. Meetings turns Calendar Events into Meetings, runs a Bot Session for each attempt to attend, keeps the Recording and the Speaker Timeline the Bot produces, and decides who has Access to each Meeting.
 
 ## Language
 
@@ -11,7 +11,7 @@ One meeting a Notetaker may attend. It is either a Calendar Event or Occurrence 
 _Avoid_: Event, call, appointment, session, occurrence
 
 **Ad-hoc Meeting**:
-A Meeting a Member sends a Notetaker to by its Meeting Link alone, with no Calendar Event behind it. The Member who sent it is its Owner.
+A Meeting a Member sends a Notetaker to by its Meeting Link alone, when the link matches no calendar Meeting about to start (Meetings ADR 0003). It has no Calendar Event behind it, and the Member who sent it is its Owner.
 _Avoid_: Manual meeting, instant meeting, one-off
 
 **Meeting Link**:
@@ -23,16 +23,24 @@ The service a Meeting runs on, Microsoft Teams or Google Meet, known from its Me
 _Avoid_: Provider, app, vendor, service
 
 **Owner**:
-The Member a Meeting's Notetaker attends for and is named after: the Organizer if they are a Member, otherwise the first Member who accepted.
+The Member a Meeting's Notetaker attends for and is named after: the Organizer if they are a Member, otherwise the first Member Attendee who accepted, otherwise the first who has not declined. A Calendar Event with none of these never becomes a Meeting. An Owner who leaves the Organization stays the Owner of their Meetings.
 _Avoid_: Host, organizer, creator, requester
 
 **Bot Policy**:
-A Member's choice of which of their Meetings get a Notetaker: all, only the ones they organize, or none. Until a Member chooses, the Organization's Default Bot Policy applies.
+A Member's choice of which of their Meetings get a Notetaker: all, only the ones they organize, or none. Until a Member chooses, the Organization's Default Bot Policy applies. It stops applying when the Member leaves the Organization.
 _Avoid_: Preference, auto-join, opt-out, notetaker setting
 
 **Skip**:
 A Member's choice that one Meeting gets no Notetaker, which leaves their Bot Policy as it is.
 _Avoid_: Opt out, exclude, cancel (that ends a Bot Session)
+
+**Access**:
+A Member's right to read a Meeting and its Transcript. The Owner and every Member the Calendar Event invites who has not declined have it from the start; anyone else needs a Share. Only a current Member has Access.
+_Avoid_: Permission, visibility, ACL, rights
+
+**Share**:
+Access one Member gives another for one Meeting. Unsharing takes it back. A Share goes only to a Member.
+_Avoid_: Invite, grant, public link
 
 ### The Bot
 

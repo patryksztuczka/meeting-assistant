@@ -5,8 +5,8 @@
 - [Identity](./docs/internals/identity/GLOSSARY.md): owns every User, how they sign in and their Sessions. Sign-in runs on better-auth (Identity ADR 0001) and accepts only the Organization's Microsoft accounts (root ADR 0019).
 - [Organization](./docs/internals/organization/GLOSSARY.md): owns the Organization, its Connection to Microsoft 365, its Members and Admins, and the Organization Policy.
 - [Calendar](./docs/internals/calendar/GLOSSARY.md): owns each Member's Calendar Events, copied from Microsoft Graph, and the Graph Subscriptions and Reconciliation that keep them current. Microsoft 365 is the only calendar source in v1 (root ADR 0019).
-- [Meetings](./docs/internals/meetings/GLOSSARY.md): owns the Meetings a Notetaker attends, their Owners, Bot Policies and Skips, the Bot Sessions that attend them, and the Recording and Speaker Timeline each Bot Session produces.
-- [Transcripts](./docs/internals/transcripts/GLOSSARY.md): owns each Meeting's Transcript and its Segments and Speakers, who has Access, Search, and Delete when the Retention period ends.
+- [Meetings](./docs/internals/meetings/GLOSSARY.md): owns the Meetings a Notetaker attends, their Owners, Bot Policies and Skips, the Bot Sessions that attend them, the Recording and Speaker Timeline each Bot Session produces, and who has Access to each Meeting.
+- [Transcripts](./docs/internals/transcripts/GLOSSARY.md): owns each Meeting's Transcript and its Segments and Speakers, Search, and Delete when the Retention period ends.
 - [Todos](./docs/internals/todos/GLOSSARY.md): owns the Todos a User keeps, their titles and whether each is done. The template's example context. It stays until the Meetings context replaces it, because MCP serves only Todos today.
 
 ## Relationships
@@ -16,10 +16,10 @@ An arrow points from the context that provides to the one that uses it. Nothing 
 - **Identity → every other context**: each request's caller is the Current User from Identity's authentication middleware. A request without a valid Session is refused before any other context sees it.
 - **Identity → Organization**: every Member is a User, referenced by id. Identity checks a Microsoft token's tenant and guest claims against the deployment's configuration (root ADR 0019), so sign-in reads nothing of Organization's.
 - **Organization → Calendar**: Calendar reads a Member's calendar only once the Organization has its Connection, and keeps one Graph Subscription per Member, referenced by id.
-- **Organization → Meetings**: an Owner is a Member. Meetings reads the Default Bot Policy, the Notetaker name template, the Lobby timeout and the Leave rules from the Organization Policy through Organization's service.
-- **Organization → Transcripts**: Access and Shares are for Members. Transcripts reads the Retention period from the Organization Policy.
+- **Organization → Meetings**: an Owner is a Member, and Access and Shares are for current Members only. Meetings reads the Default Bot Policy, the Notetaker name template, the Lobby timeout and the Leave rules from the Organization Policy through Organization's service.
+- **Organization → Transcripts**: Transcripts reads the Retention period from the Organization Policy.
 - **Calendar → Meetings**: Calendar emits a change for each Calendar Event it stores, updates or loses; Meetings consumes it and reads the event through Calendar's service. The Pre-join check fetches the Calendar Event by id through the same service (root ADR 0020). Calendar knows nothing about Meetings, Notetakers or Bot Policies.
-- **Meetings → Transcripts**: Meetings emits a Bot Session that stopped recording; Transcripts consumes it, reads the Recording and the Speaker Timeline by Bot Session id through Meetings' service, and reports the outcome there, so the Bot Session ends `done` or `failed`. A Transcript references its Meeting and Bot Session by id. Access starts from the Meeting's Owner and Attendees, read from Meetings, and Delete removes the Recording through Meetings.
+- **Meetings → Transcripts**: Meetings emits a Bot Session that stopped recording; Transcripts consumes it, reads the Recording and the Speaker Timeline by Bot Session id through Meetings' service, and reports the outcome there, so the Bot Session ends `done` or `failed`. A Transcript references its Meeting and Bot Session by id. Reading a Transcript and Search ask Meetings who has Access, and Delete removes the Recording through Meetings. Meetings never calls Transcripts.
 - **Identity → Todos**: every Todo belongs to one User, referenced by id only. Todos learns who is calling from the Current User; Todos never reads Identity's tables.
 - **Todos → Identity**: none. Identity knows nothing about Todos, so removing the Todos context leaves sign-in working.
 

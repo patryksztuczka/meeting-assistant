@@ -1,6 +1,6 @@
 # Transcripts
 
-What was said in a Meeting and who may read it. Transcripts turns a Bot Session's Recording into text with speaker names, decides who has Access, finds text across Meetings, and deletes it all when the Retention period ends or someone deletes the Meeting.
+What was said in a Meeting. Transcripts turns a Bot Session's Recording into text with speaker names, finds text across the Meetings a Member has Access to, and deletes it all when the Retention period ends or someone deletes the Meeting.
 
 ## Language
 
@@ -26,15 +26,7 @@ _Avoid_: Speaker id, voice id, speaker number
 Matching Speaker labels to names in the Speaker Timeline by when each voice spoke.
 _Avoid_: Speaker identification, attribution, diarization
 
-### Who may read it
-
-**Access**:
-A Member's right to read a Meeting and its Transcript. The Owner and every Member who is an Attendee of the Meeting's Calendar Event have it from the start; anyone else needs a Share.
-_Avoid_: Permission, visibility, ACL, rights
-
-**Share**:
-Access one Member gives another for one Meeting. Unsharing takes it back. A Share goes only to a Member.
-_Avoid_: Invite, grant, public link
+### Removing it
 
 **Delete**:
 Removing a Meeting's Recording, Transcript and Segments for good, all at once, when the Retention period ends or when someone deletes the Meeting. Search no longer finds it and there is no undo.
@@ -45,8 +37,8 @@ _Avoid_: Remove, archive, purge, hide
 **Meeting**, **Owner**, **Recording**, **Speaker Timeline**:
 Owned by Meetings. A Transcript belongs to one Meeting and is made from one Bot Session's Recording and Speaker Timeline. See [Meetings](../meetings/GLOSSARY.md).
 
-**Attendee**:
-Owned by Calendar. For Transcripts, a Member the Meeting's Calendar Event invites has Access. See [Calendar](../calendar/GLOSSARY.md).
+**Access**, **Share**:
+Owned by Meetings. A Member reads a Transcript, or finds it in Search, only with Access to its Meeting. See [Meetings](../meetings/GLOSSARY.md).
 
-**Member**, **Retention period**:
-Owned by Organization. Access and Shares are for Members; the Retention period says when Transcripts deletes. See [Organization](../organization/GLOSSARY.md).
+**Retention period**:
+Owned by Organization. For Transcripts, when a Meeting's Recording, Transcript and Segments are deleted. See [Organization](../organization/GLOSSARY.md).
