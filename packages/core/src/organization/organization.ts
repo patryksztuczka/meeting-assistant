@@ -18,6 +18,10 @@ export interface MemberRecord {
   readonly isAdmin: boolean;
 }
 
+export interface OrganizationSettings {
+  readonly bootstrapAdminEmail: Option.Option<string>;
+}
+
 export interface Connection {
   readonly connectedAt: DateTime.Utc;
 }

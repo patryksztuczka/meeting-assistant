@@ -7,12 +7,17 @@ import {
 } from "@meeting-assistant/auth";
 import { layerSubprocess } from "@meeting-assistant/capability/code-mode";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
+import { OrganizationService } from "@meeting-assistant/core/organization";
 import {
   SpeechToText,
   SpeechToTextArchive,
   TranscriptionService,
 } from "@meeting-assistant/core/transcripts";
-import { MeetingRepositoryLayer, TranscriptRepositoryLayer } from "@meeting-assistant/database";
+import {
+  MeetingRepositoryLayer,
+  OrganizationRepositoryLayer,
+  TranscriptRepositoryLayer,
+} from "@meeting-assistant/database";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
 import { Array, DateTime, Effect, Layer, Option, Redacted, Schema } from "effect";
 import type { Scope } from "effect";
@@ -120,8 +125,13 @@ export const TranscriptionLayer = TranscriptionService.layer.pipe(
   ]),
 );
 
+const OrganizationTestLayer = OrganizationService.layer({
+  bootstrapAdminEmail: Option.none(),
+}).pipe(Layer.provide(OrganizationRepositoryLayer));
+
 export const ApiTestLayer = TranscriptionLayer.pipe(
   Layer.provideMerge(FakeBotSessionsLayer),
+  Layer.provideMerge(OrganizationTestLayer),
   Layer.provideMerge(MeetingRepositoryLayer),
   Layer.provideMerge(Layer.effectDiscard(seedUsers(users)).pipe(Layer.provideMerge(PgTestLayer))),
 );

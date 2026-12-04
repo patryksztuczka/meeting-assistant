@@ -1,9 +1,16 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { EntraObjectId, OrganizationStore } from "@meeting-assistant/core/organization";
-import type { DirectoryMember } from "@meeting-assistant/core/organization";
+import {
+  Directory,
+  DirectorySync,
+  EntraObjectId,
+  OrganizationService,
+  OrganizationStore,
+  UserAccounts,
+} from "@meeting-assistant/core/organization";
+import type { DirectoryMember, DirectoryPerson } from "@meeting-assistant/core/organization";
 import { User, UserId } from "@meeting-assistant/domain/identity/user";
 import { OrganizationPolicy } from "@meeting-assistant/domain/organization/organization";
-import { Array as Arr, DateTime, Effect, Layer, Option } from "effect";
+import { Array as Arr, DateTime, Effect, Layer, Option, Ref } from "effect";
 import { SqlClient } from "effect/sql";
 
 import { OrganizationRepositoryLayer } from "./organization.repository.ts";
@@ -463,6 +470,118 @@ describe("OrganizationStore on Postgres", () => {
         );
 
         assert.strictEqual(results.filter(Option.isSome).length, 1);
+      }),
+    );
+  });
+});
+
+const person = (n: number, overrides: Partial<DirectoryPerson> = {}): DirectoryPerson => ({
+  objectId: objectId(n),
+  name: `Person ${n}`,
+  email: `person${n}@contoso.com`,
+  addresses: [`person${n}@contoso.com`],
+  kind: "member",
+  enabled: true,
+  ...overrides,
+});
+
+const userOfObject = new Map(Arr.range(1, 9).map((n) => [objectId(n), userId(n)]));
+
+const bootstrapSettings = { bootstrapAdminEmail: Option.some("person1@contoso.com") };
+
+const organizationOver = (people: Ref.Ref<ReadonlyArray<DirectoryPerson>>) =>
+  Layer.mergeAll(
+    OrganizationService.layer(bootstrapSettings),
+    DirectorySync.layer(bootstrapSettings),
+  ).pipe(
+    Layer.provide([
+      Layer.succeed(Directory, { listPeople: Ref.get(people) }),
+      Layer.succeed(UserAccounts, {
+        ensureMicrosoftUser: (listedPerson) =>
+          Effect.succeed(userOfObject.get(listedPerson.objectId) ?? userId(0)),
+      }),
+    ]),
+  );
+
+const connect = OrganizationStore.use((store) =>
+  store.saveConnection({ connectedAt: at("2026-12-04T08:00:00.000Z"), connectedBy: Option.none() }),
+);
+
+describe("Organization on Postgres", () => {
+  layer(OrganizationStoreOnPostgres, { excludeTestServices: true })((it) => {
+    it.effect(
+      "keeps the Bootstrap Admin who signed in first as the same Admin through Directory sync",
+      () =>
+        Effect.gen(function* () {
+          yield* resetOrganization;
+
+          const people = yield* Ref.make<ReadonlyArray<DirectoryPerson>>([
+            person(1),
+            person(2),
+            person(3, { kind: "guest" }),
+            person(4, { enabled: false }),
+          ]);
+
+          yield* Effect.gen(function* () {
+            const organization = yield* OrganizationService;
+            const directorySync = yield* DirectorySync;
+
+            assert.deepStrictEqual(yield* directorySync.run, { joined: 0, left: 0, updated: 0 });
+
+            yield* connect;
+
+            const admin = yield* organization.requireAdmin(user(1), "connect Microsoft 365");
+            const notYet = yield* organization.requireMember(user(2)).pipe(Effect.flip);
+
+            assert.strictEqual(admin.userId, userId(1));
+            assert.strictEqual(notYet._tag, "NotAMemberError");
+
+            assert.deepStrictEqual(yield* directorySync.run, { joined: 1, left: 0, updated: 1 });
+
+            const synced = yield* organization.snapshot;
+
+            assert.deepStrictEqual(
+              synced.members.map((member) => [member.userId, member.objectId, member.isAdmin]),
+              [
+                [userId(1), Option.some(objectId(1)), true],
+                [userId(2), Option.some(objectId(2)), false],
+              ],
+            );
+
+            yield* Ref.set(people, [person(1), person(5)]);
+
+            assert.deepStrictEqual(yield* directorySync.run, { joined: 1, left: 1, updated: 0 });
+            assert.deepStrictEqual(memberIds((yield* organization.snapshot).members), [
+              userId(1),
+              userId(5),
+            ]);
+
+            const refused = yield* organization.requireMember(user(2)).pipe(Effect.flip);
+
+            assert.strictEqual(refused._tag, "NotAMemberError");
+          }).pipe(Effect.provide(organizationOver(people)));
+        }),
+    );
+
+    it.effect("makes the Bootstrap Admin an Admin when Directory sync finds no Admin", () =>
+      Effect.gen(function* () {
+        yield* resetOrganization;
+        yield* connect;
+        const people = yield* Ref.make<ReadonlyArray<DirectoryPerson>>([person(1), person(2)]);
+
+        yield* Effect.gen(function* () {
+          yield* (yield* DirectorySync).run;
+
+          const { members } = yield* (yield* OrganizationService).snapshot;
+
+          assert.deepStrictEqual(
+            members.map((member) => [member.userId, member.isAdmin]),
+            [
+              [userId(1), true],
+              [userId(2), false],
+            ],
+          );
+        }).pipe(Effect.provide(organizationOver(people)));
       }),
     );
   });

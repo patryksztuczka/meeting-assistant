@@ -1,10 +1,12 @@
 import type { Database as AuthDatabase } from "@alchemy.run/better-auth/Database";
 import { Auth, HmacTranscriptLinks, SocialSignIn } from "@meeting-assistant/auth";
 import { MeetingsService } from "@meeting-assistant/core/meetings";
+import { OrganizationService } from "@meeting-assistant/core/organization";
 import { TodosService } from "@meeting-assistant/core/todos";
 import { TranscriptsService } from "@meeting-assistant/core/transcripts";
 import {
   MeetingRepositoryLayer,
+  OrganizationRepositoryLayer,
   TodoRepositoryLayer,
   TranscriptRepositoryLayer,
 } from "@meeting-assistant/database";
@@ -21,6 +23,12 @@ const ServicesLayer = Layer.mergeAll(TodosService.layer, TranscriptsService.laye
 );
 
 export const AppLayer = Layer.mergeAll(HttpLayer, McpLayer).pipe(Layer.provide(ServicesLayer));
+
+export const OrganizationLayer = Layer.unwrap(
+  Effect.map(Config.option(Config.String("BOOTSTRAP_ADMIN_EMAIL")), (bootstrapAdminEmail) =>
+    OrganizationService.layer({ bootstrapAdminEmail }),
+  ),
+).pipe(Layer.provide(OrganizationRepositoryLayer));
 
 const isAuthPath = (pathname: string) =>
   pathname === "/api/auth" ||
@@ -51,6 +59,7 @@ export const ApiHandler = <ROut, E, R>(infrastructure: Layer.Layer<ROut, E, R>) 
 
     const app = yield* HttpRouter.toHttpEffect(
       AppLayer.pipe(
+        Layer.provide(OrganizationLayer),
         Layer.provide(infrastructure),
         Layer.provide([SocialSignIn.layerConfig, HmacTranscriptLinks.layerConfig]),
       ),

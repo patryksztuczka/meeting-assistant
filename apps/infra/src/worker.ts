@@ -1,7 +1,7 @@
 import { CloudflareHyperdrive } from "@alchemy.run/better-auth/CloudflareHyperdrive";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as SQL from "@alchemy.run/sql/Postgres";
-import { ApiHandler, AuthLayer } from "@meeting-assistant/api/app";
+import { ApiHandler, AuthLayer, OrganizationLayer } from "@meeting-assistant/api/app";
 import { handleRecordingStopped } from "@meeting-assistant/api/queues";
 import { Auth } from "@meeting-assistant/auth";
 import { layerWorkerLoader } from "@meeting-assistant/capability/code-mode";
@@ -74,6 +74,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
 
     const layerMeetings = MeetingsService.layer.pipe(
       Layer.provide(MeetingRepositoryLayer),
+      Layer.provide(OrganizationLayer),
       Layer.provide(layerInfrastructure),
     );
 

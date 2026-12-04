@@ -5,7 +5,11 @@ import type { BotSessionState } from "@meeting-assistant/domain/meetings/meeting
 import { DateTime, Duration, Effect, Layer, Option, Ref } from "effect";
 import { TestClock } from "effect/testing";
 
-import { defaultOrganizationPolicy, leaveRulesOf } from "../organization/index.ts";
+import {
+  OrganizationService,
+  defaultOrganizationPolicy,
+  leaveRulesOf,
+} from "../organization/index.ts";
 import { TranscriptionOutcome } from "./bot-session-machine.ts";
 import type { MailboxMessage } from "./bot-session-machine.ts";
 import { BotSessionMailbox } from "./bot-session-mailbox.ts";
@@ -140,6 +144,14 @@ const withService = <A, E>(
               Layer.mock(MeetingStore, store),
               mailboxLayer,
               Layer.mock(RecordingArchive, archive),
+              Layer.mock(OrganizationService, {
+                snapshot: Effect.succeed({
+                  version: 0,
+                  policy: defaultOrganizationPolicy,
+                  connection: Option.none(),
+                  members: [],
+                }),
+              }),
             ),
           ),
         ),

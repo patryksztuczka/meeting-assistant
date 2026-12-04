@@ -1,3 +1,7 @@
+export { ConnectionService } from "./connection.service.ts";
+
+export type { ConnectionServiceApi } from "./connection.service.ts";
+
 export { Directory } from "./directory.ts";
 
 export type { DirectoryApi } from "./directory.ts";
@@ -31,6 +35,7 @@ export type {
   DirectoryPerson,
   DirectorySyncResult,
   MemberRecord,
+  OrganizationSettings,
   OrganizationSnapshot,
 } from "./organization.ts";
 

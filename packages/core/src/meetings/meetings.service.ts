@@ -394,7 +394,5 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
     }),
   },
 ) {
-  static readonly layer = Layer.effect(this, this.make).pipe(
-    Layer.provide(OrganizationService.layer),
-  );
+  static readonly layer = Layer.effect(this, this.make);
 }
