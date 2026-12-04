@@ -341,12 +341,6 @@ export const MeetingRepositoryLayer = Layer.effect(
       `,
     });
 
-    const insertBotSession = SqlSchema.findOne({
-      Request: InsertBotSession,
-      Result: IdRow(BotSessionId),
-      execute: (record) => sql`insert into "bot_sessions" ${sql.insert(record)} returning "id"`,
-    });
-
     const insertBotSessionUnlessActive = SqlSchema.findOneOption({
       Request: InsertBotSession,
       Result: IdRow(BotSessionId),
@@ -638,7 +632,7 @@ export const MeetingRepositoryLayer = Layer.effect(
         return { meetingId, botSessionId: active.value.id, created: false };
       }
 
-      const { id: botSessionId } = yield* insertBotSession({
+      const inserted = yield* insertBotSessionUnlessActive({
         meetingId,
         state: "scheduled",
         link: request.link,
@@ -648,6 +642,18 @@ export const MeetingRepositoryLayer = Layer.effect(
         scheduledFor: request.sentAt,
         createdAt: request.sentAt,
       });
+
+      if (Option.isNone(inserted)) {
+        const concurrent = yield* findActiveBotSession(meetingId);
+
+        return {
+          meetingId,
+          botSessionId: (yield* Effect.fromOption(concurrent)).id,
+          created: false,
+        };
+      }
+
+      const botSessionId = inserted.value.id;
 
       yield* insertHistoryEntry({
         botSessionId,

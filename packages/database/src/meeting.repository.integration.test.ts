@@ -14,9 +14,11 @@ import type { MeetingId } from "@meeting-assistant/domain/meetings/meeting";
 import {
   Array as Arr,
   DateTime,
+  Deferred,
   Duration,
   Effect,
   Exit,
+  Fiber,
   Layer,
   Option,
   Order,
@@ -449,6 +451,66 @@ describe("MeetingStore on Postgres", () => {
         yield* copySessionAs("failed");
 
         assert.isTrue(Exit.isFailure(secondActive));
+      }),
+    );
+
+    it.effect("returns the calendar Bot Session that a concurrent plan scheduled first", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const sql = yield* SqlClient.SqlClient;
+        const link = freshLink();
+        const startsAt = at("2026-12-06T10:00:00.000Z");
+        const release = yield* Deferred.make<void>();
+        const inserted = yield* Deferred.make<BotSessionId>();
+
+        const meetingId = plannedMeetingId(
+          yield* applied(
+            store,
+            planWrite(
+              freshICalUId(),
+              planned(link, { startsAt, endsAt: DateTime.add(startsAt, { minutes: 30 }) }),
+              { newBotSession: Option.none() },
+            ),
+          ),
+        );
+
+        const planInsert = Effect.gen(function* () {
+          const rows = yield* SqlSchema.findAll({
+            Request: Schema.String,
+            Result: Schema.Struct({ id: BotSessionId }),
+            execute: (id) => sql`
+              insert into "bot_sessions"
+                ("meetingId", "state", "link", "notetakerName", "chatMessage", "rules", "scheduledFor", "createdAt")
+              values (${id}, 'scheduled', ${link}, 'Alice Notetaker', 'Recording', '{}'::jsonb,
+                      ${DateTime.toDate(startsAt)}, ${DateTime.toDate(startsAt)})
+              returning "id"
+            `,
+          })(meetingId);
+
+          yield* Deferred.succeed(inserted, Option.getOrThrow(Arr.head(rows)).id);
+          yield* Deferred.await(release);
+        }).pipe(sql.withTransaction);
+
+        const planner = yield* Effect.forkChild(planInsert);
+        const calendarSession = yield* Deferred.await(inserted);
+
+        const sender = yield* Effect.forkChild(
+          store.sendAdHoc(adHoc({ link, sentAt: DateTime.subtract(startsAt, { minutes: 5 }) })),
+        );
+
+        const waitingOnLock = sql<{ readonly waiting: number }>`
+          select count(*)::int as "waiting" from pg_stat_activity where "wait_event_type" = 'Lock'
+        `.pipe(
+          Effect.map((rows) => rows[0]?.waiting ?? 0),
+          Effect.repeat({ until: (waiting) => waiting > 0 }),
+        );
+
+        yield* waitingOnLock;
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(planner);
+        const sent = yield* Fiber.join(sender);
+
+        assert.deepStrictEqual(sent, { meetingId, botSessionId: calendarSession, created: false });
       }),
     );
 
