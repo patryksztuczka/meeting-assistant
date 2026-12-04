@@ -31,6 +31,7 @@ export interface MemberSyncState {
 export type SyncStateSaveResult = "saved" | "stale";
 
 export interface CalendarSyncStoreApi {
+  readonly subscriptions: Effect.Effect<ReadonlyArray<StoredSubscription>>;
   readonly subscriptionsById: (
     ids: ReadonlyArray<SubscriptionId>,
   ) => Effect.Effect<ReadonlyArray<StoredSubscription>>;

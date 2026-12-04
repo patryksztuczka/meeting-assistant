@@ -68,4 +68,8 @@ export {
 
 export { CalendarService } from "./calendar.service.ts";
 
+export { isRealChange, refreshOf } from "./copy-refresh.ts";
+
+export type { CopyRefresh, StoredCopyVersion } from "./copy-refresh.ts";
+
 export type { CalendarServiceApi } from "./calendar.service.ts";

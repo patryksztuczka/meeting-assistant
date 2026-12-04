@@ -12,7 +12,7 @@ import type {
 } from "./calendar-event.ts";
 
 export const CopyChange = Schema.TaggedUnion({
-  Upsert: { event: CalendarEventData },
+  Upsert: { event: CalendarEventData, contentHash: Schema.String },
   Remove: { graphEventId: GraphEventId },
 });
 
