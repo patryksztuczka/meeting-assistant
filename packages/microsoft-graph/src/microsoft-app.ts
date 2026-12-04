@@ -5,6 +5,7 @@ export interface MicrosoftAppApi {
   readonly tenantId: string;
   readonly clientId: string;
   readonly clientSecret: Redacted.Redacted;
+  readonly appOrigin: URL;
   readonly notificationOrigin: Option.Option<URL>;
 }
 
@@ -25,13 +26,14 @@ export class MicrosoftApp extends Context.Service<MicrosoftApp, MicrosoftAppApi>
       const clientId = yield* Config.String("MICROSOFT_CLIENT_ID");
       const clientSecret = yield* Config.Redacted("MICROSOFT_CLIENT_SECRET");
       const configured = yield* Config.URL("GRAPH_NOTIFICATION_ORIGIN").pipe(Config.option);
-      const authBaseUrl = yield* Config.URL("AUTH_BASE_URL").pipe(Config.option);
+      const appOrigin = yield* Config.URL("AUTH_BASE_URL");
 
       return MicrosoftApp.layer({
         tenantId,
         clientId,
         clientSecret,
-        notificationOrigin: notificationOriginOf(configured, authBaseUrl),
+        appOrigin,
+        notificationOrigin: notificationOriginOf(configured, Option.some(appOrigin)),
       });
     }),
   );
