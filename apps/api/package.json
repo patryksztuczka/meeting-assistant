@@ -21,7 +21,9 @@
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
+    "@effect/sql-pg": "catalog:",
     "@effect/vitest": "catalog:",
+    "@testcontainers/postgresql": "12.2.1",
     "vite-plus": "catalog:"
   }
 }
