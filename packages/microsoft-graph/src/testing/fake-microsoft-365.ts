@@ -1,4 +1,15 @@
 import {
+  CalendarSource,
+  CalendarSourceError,
+  DeltaCursorExpiredError,
+} from "@meeting-assistant/core/calendar";
+import type {
+  DeltaCursor,
+  GraphEventId,
+  ICalUId,
+  TimeWindow,
+} from "@meeting-assistant/core/calendar";
+import {
   ConnectionNotGrantedError,
   Directory,
   DirectoryUnavailableError,
@@ -7,8 +18,20 @@ import {
   MicrosoftUnavailableError,
 } from "@meeting-assistant/core/organization";
 import type { DirectoryPerson, DirectoryPersonKind } from "@meeting-assistant/core/organization";
-import { Context, DateTime, Effect, Layer, Option } from "effect";
+import { Context, DateTime, Effect, Layer, Option, Result } from "effect";
 import type { Duration } from "effect";
+
+import { fakeCalendars } from "./fake-calendars.ts";
+import type {
+  AttendeeCopies,
+  FakeAttendee,
+  FakeContact,
+  FakeEvent,
+  FakeEventChange,
+  FakeEventRequest,
+  FakeEventTimes,
+  FakeResponse,
+} from "./fake-calendars.ts";
 
 const CALENDARS_READ = "Calendars.Read";
 
@@ -46,7 +69,16 @@ export interface FakeConsent {
   readonly visibleAfter?: Duration.Input;
 }
 
-export type FakeFailure = { readonly service: "directory" } | { readonly service: "tenant" };
+export interface FakeCalendarFailure {
+  readonly service: "calendar";
+  readonly reason: "forbidden" | "unavailable";
+  readonly mailbox?: EntraObjectId;
+}
+
+export type FakeFailure =
+  | FakeCalendarFailure
+  | { readonly service: "directory" }
+  | { readonly service: "tenant" };
 
 export interface FakeMicrosoft365Options {
   readonly tenantId?: string;
@@ -63,6 +95,26 @@ export interface FakeMicrosoft365Api {
     consentUrl: string,
     decision: "approve" | "refuse",
   ) => Effect.Effect<string>;
+  readonly createEvent: (request: FakeEventRequest) => Effect.Effect<FakeEvent>;
+  readonly move: (iCalUId: ICalUId, times: FakeEventTimes) => Effect.Effect<void>;
+  readonly update: (iCalUId: ICalUId, change: FakeEventChange) => Effect.Effect<FakeEvent>;
+  readonly cancel: (
+    iCalUId: ICalUId,
+    options?: { readonly attendeeCopies?: AttendeeCopies },
+  ) => Effect.Effect<void>;
+  readonly respond: (
+    iCalUId: ICalUId,
+    person: FakeContact,
+    response: FakeResponse,
+    at?: DateTime.Utc,
+  ) => Effect.Effect<void>;
+  readonly inviteToOccurrence: (iCalUId: ICalUId, attendee: FakeAttendee) => Effect.Effect<void>;
+  readonly removeFromCalendar: (iCalUId: ICalUId, person: FakeContact) => Effect.Effect<void>;
+  readonly eventIdOf: (
+    iCalUId: ICalUId,
+    person: FakeContact,
+  ) => Effect.Effect<Option.Option<GraphEventId>>;
+  readonly expireDeltaCursors: (mailbox: EntraObjectId) => Effect.Effect<void>;
   readonly failNext: (failure: FakeFailure, count?: number) => Effect.Effect<void>;
 }
 
@@ -116,15 +168,71 @@ const makeFake = (options: FakeMicrosoft365Options) =>
       return counter;
     };
 
-    const consumeFailure = (matches: (failure: FakeFailure) => boolean): boolean => {
+    const takeFailure = <F extends FakeFailure>(
+      matches: (failure: FakeFailure) => failure is F,
+    ): Option.Option<F> => {
       const index = failures.findIndex(matches);
 
-      if (index === -1) return false;
-
-      failures.splice(index, 1);
-
-      return true;
+      return index === -1
+        ? Option.none()
+        : Option.filter(Option.fromNullishOr(failures.splice(index, 1)[0]), matches);
     };
+
+    const consumeFailure = (service: "directory" | "tenant"): boolean =>
+      Option.isSome(takeFailure((failure): failure is FakeFailure => failure.service === service));
+
+    const mailboxOf = (address: string) =>
+      Option.map(
+        Option.fromNullishOr(
+          [...people.values()].find(
+            (person) => person.hasMailbox && addressesOf(person).includes(address.toLowerCase()),
+          ),
+        ),
+        (person) => person.objectId,
+      );
+
+    const calendars = fakeCalendars(tenantId, mailboxOf);
+
+    const readableMailbox = Effect.fn("FakeMicrosoft365.readableMailbox")(function* (
+      mailbox: EntraObjectId,
+    ) {
+      const now = yield* DateTime.now;
+
+      const failure = takeFailure(
+        (candidate): candidate is FakeCalendarFailure =>
+          candidate.service === "calendar" &&
+          (candidate.mailbox === undefined || candidate.mailbox === mailbox),
+      );
+
+      if (Option.isSome(failure)) {
+        return yield* new CalendarSourceError({
+          mailbox,
+          reason: failure.value.reason,
+          retryable: failure.value.reason === "unavailable",
+          cause: `Graph refused the read of ${mailbox}`,
+        });
+      }
+
+      if (!grantedRoles(now).includes(CALENDARS_READ)) {
+        return yield* new CalendarSourceError({
+          mailbox,
+          reason: "forbidden",
+          retryable: false,
+          cause: "Graph answered 403: the app has no Calendars.Read role",
+        });
+      }
+
+      const person = people.get(mailbox);
+
+      if (person === undefined || !person.hasMailbox) {
+        return yield* new CalendarSourceError({
+          mailbox,
+          reason: "no_mailbox",
+          retryable: false,
+          cause: "Graph answered 404 MailboxNotEnabledForRESTAPI",
+        });
+      }
+    });
 
     const grantedRoles = (now: DateTime.Utc): ReadonlyArray<string> =>
       Option.match(consent, {
@@ -214,6 +322,48 @@ const makeFake = (options: FakeMicrosoft365Options) =>
 
         return redirect.toString();
       }),
+      createEvent: Effect.fn("FakeMicrosoft365.createEvent")(function* (request: FakeEventRequest) {
+        return calendars.create(request, yield* DateTime.now).event;
+      }),
+      move: Effect.fn("FakeMicrosoft365.move")(function* (iCalUId: ICalUId, times: FakeEventTimes) {
+        calendars.move(iCalUId, times, yield* DateTime.now);
+      }),
+      update: Effect.fn("FakeMicrosoft365.update")(function* (
+        iCalUId: ICalUId,
+        change: FakeEventChange,
+      ) {
+        return calendars.update(iCalUId, change, yield* DateTime.now).event;
+      }),
+      cancel: Effect.fn("FakeMicrosoft365.cancel")(function* (
+        iCalUId: ICalUId,
+        options: { readonly attendeeCopies?: AttendeeCopies } = {},
+      ) {
+        calendars.cancel(iCalUId, options.attendeeCopies ?? "cancelled", yield* DateTime.now);
+      }),
+      respond: Effect.fn("FakeMicrosoft365.respond")(function* (
+        iCalUId: ICalUId,
+        person: FakeContact,
+        response: FakeResponse,
+        at?: DateTime.Utc,
+      ) {
+        const now = yield* DateTime.now;
+
+        calendars.respond(iCalUId, person, response, at ?? now, now);
+      }),
+      inviteToOccurrence: Effect.fn("FakeMicrosoft365.inviteToOccurrence")(function* (
+        iCalUId: ICalUId,
+        attendee: FakeAttendee,
+      ) {
+        calendars.inviteToOccurrence(iCalUId, attendee, yield* DateTime.now);
+      }),
+      removeFromCalendar: Effect.fn("FakeMicrosoft365.removeFromCalendar")(function* (
+        iCalUId: ICalUId,
+        person: FakeContact,
+      ) {
+        calendars.removeFromCalendar(iCalUId, person, yield* DateTime.now);
+      }),
+      eventIdOf: (iCalUId, person) => Effect.sync(() => calendars.copyIdOf(iCalUId, person)),
+      expireDeltaCursors: (mailbox) => Effect.sync(() => calendars.expireCursors(mailbox)),
       failNext: Effect.fn("FakeMicrosoft365.failNext")(function* (failure: FakeFailure, count = 1) {
         yield* Effect.void;
         failures.push(...Array.from({ length: count }, () => failure));
@@ -224,7 +374,7 @@ const makeFake = (options: FakeMicrosoft365Options) =>
       listPeople: Effect.gen(function* () {
         const now = yield* DateTime.now;
 
-        if (consumeFailure((failure) => failure.service === "directory")) {
+        if (consumeFailure("directory")) {
           return yield* new DirectoryUnavailableError({ cause: "Graph answered 503" });
         }
 
@@ -252,7 +402,7 @@ const makeFake = (options: FakeMicrosoft365Options) =>
       verifyConnection: Effect.gen(function* () {
         const now = yield* DateTime.now;
 
-        if (consumeFailure((failure) => failure.service === "tenant")) {
+        if (consumeFailure("tenant")) {
           return yield* new MicrosoftUnavailableError({ cause: "the token endpoint answered 503" });
         }
 
@@ -265,7 +415,48 @@ const makeFake = (options: FakeMicrosoft365Options) =>
       }).pipe(Effect.withSpan("FakeMicrosoft365.verifyConnection")),
     });
 
+    const calendarSource = CalendarSource.of({
+      getEvent: Effect.fn("FakeMicrosoft365.getEvent")(function* (
+        mailbox: EntraObjectId,
+        id: GraphEventId,
+      ) {
+        yield* readableMailbox(mailbox);
+
+        return calendars.getEvent(mailbox, id);
+      }),
+      listWindow: Effect.fn("FakeMicrosoft365.listWindow")(function* (
+        mailbox: EntraObjectId,
+        window: TimeWindow,
+      ) {
+        yield* readableMailbox(mailbox);
+
+        return calendars.listWindow(mailbox, window);
+      }),
+      listOccurrences: Effect.fn("FakeMicrosoft365.listOccurrences")(function* (
+        mailbox: EntraObjectId,
+        seriesMasterId: GraphEventId,
+        window: TimeWindow,
+      ) {
+        yield* readableMailbox(mailbox);
+
+        return calendars.listOccurrences(mailbox, seriesMasterId, window);
+      }),
+      readChanges: Effect.fn("FakeMicrosoft365.readChanges")(function* (
+        mailbox: EntraObjectId,
+        window: TimeWindow,
+        cursor: Option.Option<DeltaCursor>,
+      ) {
+        yield* readableMailbox(mailbox);
+
+        return yield* Result.match(calendars.readChanges(mailbox, window, cursor), {
+          onFailure: () => Effect.fail(new DeltaCursorExpiredError({ mailbox })),
+          onSuccess: Effect.succeed,
+        });
+      }),
+    });
+
     return Context.make(FakeMicrosoft365, api).pipe(
+      Context.add(CalendarSource, calendarSource),
       Context.add(Directory, directory),
       Context.add(MicrosoftTenant, tenant),
     );

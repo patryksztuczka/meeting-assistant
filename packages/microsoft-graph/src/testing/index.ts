@@ -1,6 +1,7 @@
 export { FakeMicrosoft365 } from "./fake-microsoft-365.ts";
 
 export type {
+  FakeCalendarFailure,
   FakeConsent,
   FakeFailure,
   FakeMicrosoft365Api,
@@ -9,3 +10,15 @@ export type {
   FakePersonChange,
   FakePersonInput,
 } from "./fake-microsoft-365.ts";
+
+export type {
+  AttendeeCopies,
+  FakeAttendee,
+  FakeContact,
+  FakeEvent,
+  FakeEventChange,
+  FakeEventRequest,
+  FakeEventTimes,
+  FakeMeetingLinkKind,
+  FakeResponse,
+} from "./fake-calendars.ts";
