@@ -1,7 +1,7 @@
 import { tester } from "../../../rule-tester.ts";
 import { runOnlyInEntryPointsRule } from "./run-only-in-entry-points.ts";
 
-const route = "apps/api/src/http/todos.http.ts";
+const route = "apps/api/src/http/meetings.http.ts";
 
 tester.run("@meeting-assistant/effect/run-only-in-entry-points", runOnlyInEntryPointsRule, {
   valid: [
@@ -77,7 +77,7 @@ tester.run("@meeting-assistant/effect/run-only-in-entry-points", runOnlyInEntryP
     },
     {
       code: 'import { Effect } from "effect"; test("matches", async () => { await Effect.runPromise(program); });',
-      filename: "packages/core/src/todos/todo.service.test.ts",
+      filename: "packages/core/src/meetings/meetings.service.test.ts",
       errors: [{ messageId: "inTests" }],
     },
     {

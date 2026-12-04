@@ -5,15 +5,15 @@ const error = { messageId: "unbranded" };
 
 tester.run("@meeting-assistant/effect/branded-ids", brandedIdsRule, {
   valid: [
-    'import { Schema } from "effect"; class Todo extends Schema.Class<Todo>("Todo")({ todoId: TodoId, confidence: Schema.Number }) {}',
+    'import { Schema } from "effect"; class Meeting extends Schema.Class<Meeting>("Meeting")({ meetingId: MeetingId, confidence: Schema.Number }) {}',
     'import { Schema } from "effect"; const Row = Schema.Struct({ name: Schema.String, listId: ReferenceChannelId });',
-    'import { Schema } from "effect"; const TodoId = Schema.String.pipe(Schema.brand("TodoId"));',
-    "const config = { todoId: Schema.String };",
+    'import { Schema } from "effect"; const MeetingId = Schema.String.pipe(Schema.brand("MeetingId"));',
+    "const config = { meetingId: Schema.String };",
     'import { Schema } from "effect"; const Row = Schema.Struct({ valid: Schema.Boolean, paid: Schema.String });',
   ],
   invalid: [
     {
-      code: 'import { Schema } from "effect"; class Todo extends Schema.Class<Todo>("Todo")({ todoId: Schema.String }) {}',
+      code: 'import { Schema } from "effect"; class Meeting extends Schema.Class<Meeting>("Meeting")({ meetingId: Schema.String }) {}',
       errors: [error],
     },
     {
@@ -21,7 +21,7 @@ tester.run("@meeting-assistant/effect/branded-ids", brandedIdsRule, {
       errors: [error, error],
     },
     {
-      code: 'import { Schema } from "effect"; class TodoNotFoundError extends Schema.TaggedError<TodoNotFoundError>()("TodoNotFoundError", { todoId: Schema.String }) {}',
+      code: 'import { Schema } from "effect"; class MeetingNotFoundError extends Schema.TaggedError<MeetingNotFoundError>()("MeetingNotFoundError", { meetingId: Schema.String }) {}',
       errors: [error],
     },
     {

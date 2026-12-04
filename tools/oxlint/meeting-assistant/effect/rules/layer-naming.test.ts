@@ -10,15 +10,15 @@ tester.run("@meeting-assistant/effect/layer-naming", layerNamingRule, {
     'import { Layer } from "effect"; export const AppLayer = Layer.mergeAll(A.layer, B.layer);',
     'import { Layer } from "effect"; export const ObservabilityLayer = Layer.mergeAll(Tracing, Logging);',
     'import { Layer } from "effect"; class A { static readonly layer = (options: Options) => Layer.effect(A, make(options)); }',
-    "const TodosServiceLive = makeSomething();",
+    "const MeetingsServiceLive = makeSomething();",
     {
-      code: 'import { Layer } from "effect"; const CatalogDown = Layer.mock(TodoStore, {});',
-      filename: "todos/todo.service.test.ts",
+      code: 'import { Layer } from "effect"; const CatalogDown = Layer.mock(MeetingStore, {});',
+      filename: "meetings/meetings.service.test.ts",
     },
   ],
   invalid: [
     {
-      code: 'import { Layer } from "effect"; export const TodosServiceLive = Layer.effect(TodosService, make);',
+      code: 'import { Layer } from "effect"; export const MeetingsServiceLive = Layer.effect(MeetingsService, make);',
       errors: [error],
     },
     {

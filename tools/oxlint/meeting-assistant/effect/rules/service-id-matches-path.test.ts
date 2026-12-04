@@ -4,23 +4,23 @@ import { serviceIdMatchesPathRule } from "./service-id-matches-path.ts";
 const service = (name: string, id: string): string =>
   `import { Context } from "effect"; export class ${name} extends Context.Service<${name}, Api>()(${JSON.stringify(id)}) {}`;
 
-const moduleFile = "packages/core/src/todos/todo.service.ts";
+const moduleFile = "packages/core/src/meetings/meetings.service.ts";
 
 const fileLayout = { prefix: "meeting-assistant", sourceRoot: "packages/*/src", idSource: "file" };
 
 tester.run("@meeting-assistant/effect/service-id-matches-path", serviceIdMatchesPathRule, {
   valid: [
     {
-      code: service("TodosService", "meeting-assistant/core/todos/TodosService"),
+      code: service("MeetingsService", "meeting-assistant/core/meetings/MeetingsService"),
       filename: moduleFile,
     },
     {
-      code: service("TodoStore", "meeting-assistant/core/todos/TodoStore"),
-      filename: "packages/core/src/todos/todo.store.ts",
+      code: service("MeetingStore", "meeting-assistant/core/meetings/MeetingStore"),
+      filename: "packages/core/src/meetings/meeting.store.ts",
     },
     {
-      code: service("TodoRepository", "meeting-assistant/database/TodoRepository"),
-      filename: "packages/database/src/todo.repository.ts",
+      code: service("MeetingRepository", "meeting-assistant/database/MeetingRepository"),
+      filename: "packages/database/src/meeting.repository.ts",
     },
     {
       code: service("Auth", "meeting-assistant/auth/Auth"),
@@ -41,23 +41,23 @@ tester.run("@meeting-assistant/effect/service-id-matches-path", serviceIdMatches
       options: [{ extraRoots: { "packages/database/src/testing": "meeting-assistant/testing" } }],
     },
     {
-      code: service("TodoMatcher", "meeting-assistant/todos/matching/TodoMatcher"),
-      filename: "packages/app/src/todos/matching/TodoMatcher.ts",
+      code: service("MeetingMatcher", "meeting-assistant/meetings/matching/MeetingMatcher"),
+      filename: "packages/app/src/meetings/matching/MeetingMatcher.ts",
       options: [fileLayout],
     },
   ],
   invalid: [
     {
-      code: service("TodosService", "TodosService"),
+      code: service("MeetingsService", "MeetingsService"),
       filename: moduleFile,
       errors: [{ messageId: "id" }],
-      output: service("TodosService", "meeting-assistant/core/todos/TodosService"),
+      output: service("MeetingsService", "meeting-assistant/core/meetings/MeetingsService"),
     },
     {
-      code: service("TodoRepository", "meeting-assistant/core/database/TodoRepository"),
-      filename: "packages/database/src/todo.repository.ts",
+      code: service("MeetingRepository", "meeting-assistant/core/database/MeetingRepository"),
+      filename: "packages/database/src/meeting.repository.ts",
       errors: [{ messageId: "id" }],
-      output: service("TodoRepository", "meeting-assistant/database/TodoRepository"),
+      output: service("MeetingRepository", "meeting-assistant/database/MeetingRepository"),
     },
     {
       code: service("S3Storage", "meeting-assistant/s3/S3Storage"),
@@ -72,17 +72,17 @@ tester.run("@meeting-assistant/effect/service-id-matches-path", serviceIdMatches
       output: service("CurrentUser", "meeting-assistant/domain/auth/CurrentUser"),
     },
     {
-      code: service("Matcher", "meeting-assistant/todos/matching/TodoMatcher"),
-      filename: "packages/app/src/todos/matching/TodoMatcher.ts",
+      code: service("Matcher", "meeting-assistant/meetings/matching/MeetingMatcher"),
+      filename: "packages/app/src/meetings/matching/MeetingMatcher.ts",
       options: [fileLayout],
       errors: [{ messageId: "className" }],
     },
     {
-      code: service("TodosService", "meeting-assistant/todos/TodosService"),
+      code: service("MeetingsService", "meeting-assistant/meetings/MeetingsService"),
       filename: moduleFile,
       options: [{ prefix: "acme" }],
       errors: [{ messageId: "id" }],
-      output: service("TodosService", "acme/todos/TodosService"),
+      output: service("MeetingsService", "acme/meetings/MeetingsService"),
     },
   ],
 });

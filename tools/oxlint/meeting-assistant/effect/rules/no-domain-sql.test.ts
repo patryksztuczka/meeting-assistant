@@ -1,13 +1,13 @@
 import { tester } from "../../../rule-tester.ts";
 import { noDomainSqlRule } from "./no-domain-sql.ts";
 
-const domain = "packages/core/src/todos/todo.service.ts";
+const domain = "packages/core/src/meetings/meetings.service.ts";
 
-const unitTest = "packages/core/src/todos/todo.service.test.ts";
+const unitTest = "packages/core/src/meetings/meetings.service.test.ts";
 
-const repository = "packages/database/src/todo.repository.ts";
+const repository = "packages/database/src/meeting.repository.ts";
 
-const suite = "packages/core/src/todos/tests/todos.integration.test.ts";
+const suite = "packages/core/src/meetings/tests/meetings.integration.test.ts";
 
 const suiteException = { "packages/core/src/**/tests/*.integration.test.ts": "runs on Postgres" };
 
@@ -16,11 +16,11 @@ tester.run("@meeting-assistant/effect/no-domain-sql", noDomainSqlRule, {
     { code: 'import { Context, Effect, Layer } from "effect";', filename: domain },
     { code: 'import { Schema } from "effect";', filename: domain },
     { code: 'import { HttpApi } from "effect/http-api";', filename: domain },
-    { code: 'import { TodoId } from "@meeting-assistant/domain";', filename: domain },
-    { code: 'import { TodoStore } from "./todo.store.ts";', filename: domain },
+    { code: 'import { MeetingId } from "@meeting-assistant/domain";', filename: domain },
+    { code: 'import { MeetingStore } from "./meeting.store.ts";', filename: domain },
     { code: 'import { schema } from "pg-format";', filename: domain },
     { code: 'import { x } from "effect/sqlite-like";', filename: domain },
-    { code: 'const names = await import("./todo" + ".names.ts");', filename: domain },
+    { code: 'const names = await import("./meeting" + ".names.ts");', filename: domain },
     { code: 'const { Effect } = await import("effect");', filename: domain },
     {
       code: 'import { PgClient } from "@effect/sql-pg";\nimport { DatabaseConnection } from "../../../../database/src/database-connection.ts";',
@@ -79,7 +79,7 @@ tester.run("@meeting-assistant/effect/no-domain-sql", noDomainSqlRule, {
       errors: [{ messageId: "package" }],
     },
     {
-      code: 'import { TodoRepositoryLayer } from "@meeting-assistant/database";',
+      code: 'import { MeetingRepositoryLayer } from "@meeting-assistant/database";',
       filename: domain,
       errors: [{ messageId: "package" }],
     },
@@ -159,7 +159,7 @@ tester.run("@meeting-assistant/effect/no-domain-sql", noDomainSqlRule, {
       errors: [{ messageId: "database" }],
     },
     {
-      code: 'import { seedTodos } from "../../../database/src/testing/seed-todos.ts";',
+      code: 'import { seedMeetings } from "../../../database/src/testing/seed-meetings.ts";',
       filename: unitTest,
       errors: [{ messageId: "database" }],
     },
@@ -175,7 +175,7 @@ tester.run("@meeting-assistant/effect/no-domain-sql", noDomainSqlRule, {
     },
     {
       code: "export const store = 1;",
-      filename: "packages/core/src/todos/todo.repository.ts",
+      filename: "packages/core/src/meetings/meeting.repository.ts",
       errors: [{ messageId: "repository" }],
     },
   ],

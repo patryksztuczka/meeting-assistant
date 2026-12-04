@@ -1,7 +1,7 @@
 import { tester } from "../../../rule-tester.ts";
 import { featureBoundariesRule } from "./feature-boundaries.ts";
 
-const todosPage = "apps/web/src/features/todos/components/todos-page.tsx";
+const meetingsPage = "apps/web/src/features/meetings/components/meetings-page.tsx";
 
 const router = "apps/web/src/app/router.tsx";
 
@@ -13,13 +13,19 @@ const feature = { messageId: "feature" };
 
 tester.run("@meeting-assistant/frontend/feature-boundaries", featureBoundariesRule, {
   valid: [
-    { code: 'import { todosQuery } from "../api/todos.queries.ts";', filename: todosPage },
-    { code: 'import { NewTodoForm } from "../forms/new-todo-form.tsx";', filename: todosPage },
-    { code: 'import { authClient } from "../../auth/index.ts";', filename: todosPage },
-    { code: 'import { authClient } from "../../auth";', filename: todosPage },
-    { code: 'import { queryClient } from "../../../shared/query-client.ts";', filename: todosPage },
-    { code: 'import { runPromise } from "../../../runtime.ts";', filename: todosPage },
-    { code: 'import { TodosPage } from "../features/todos/index.ts";', filename: router },
+    { code: 'import { meetingsQuery } from "../api/meetings.queries.ts";', filename: meetingsPage },
+    {
+      code: 'import { NewMeetingForm } from "../forms/new-meeting-form.tsx";',
+      filename: meetingsPage,
+    },
+    { code: 'import { authClient } from "../../auth/index.ts";', filename: meetingsPage },
+    { code: 'import { authClient } from "../../auth";', filename: meetingsPage },
+    {
+      code: 'import { queryClient } from "../../../shared/query-client.ts";',
+      filename: meetingsPage,
+    },
+    { code: 'import { runPromise } from "../../../runtime.ts";', filename: meetingsPage },
+    { code: 'import { MeetingsPage } from "../features/meetings/index.ts";', filename: router },
     { code: 'import { queryClient } from "../shared/query-client.ts";', filename: router },
     {
       code: 'import { Button } from "@meeting-assistant/ui/components/button";',
@@ -28,42 +34,42 @@ tester.run("@meeting-assistant/frontend/feature-boundaries", featureBoundariesRu
     { code: 'import { cn } from "./cn.ts";', filename: queryClient },
     { code: 'import { router } from "./app/router.tsx";', filename: "apps/web/src/main.tsx" },
     {
-      code: 'import { TodosHttpClientLayer } from "./features/todos/api/todos-http-client.ts";',
+      code: 'import { MeetingsHttpClientLayer } from "./features/meetings/api/meetings-http-client.ts";',
       filename: "apps/web/src/runtime.ts",
     },
     {
-      code: 'import { x } from "../features/todos/api/todos.queries.ts";',
+      code: 'import { x } from "../features/meetings/api/meetings.queries.ts";',
       filename: "apps/api/src/app.layer.ts",
     },
   ],
   invalid: [
     {
       code: 'import { SignInPage } from "../../auth/forms/sign-in-form.tsx";',
-      filename: todosPage,
+      filename: meetingsPage,
       errors: [feature],
     },
     {
       code: 'export { authClient } from "../../auth/api/auth-client.ts";',
-      filename: todosPage,
+      filename: meetingsPage,
       errors: [feature],
     },
     {
-      code: 'import { TodosPage } from "../features/todos/components/todos-page.tsx";',
+      code: 'import { MeetingsPage } from "../features/meetings/components/meetings-page.tsx";',
       filename: router,
       errors: [feature],
     },
     {
-      code: 'import { todosQuery } from "./features/todos/api/todos.queries.ts";',
+      code: 'import { meetingsQuery } from "./features/meetings/api/meetings.queries.ts";',
       filename: "apps/web/src/main.tsx",
       errors: [feature],
     },
     {
       code: 'import { router } from "../../../app/router.tsx";',
-      filename: todosPage,
+      filename: meetingsPage,
       errors: [upward],
     },
     {
-      code: 'import { TodosPage } from "../features/todos/index.ts";',
+      code: 'import { MeetingsPage } from "../features/meetings/index.ts";',
       filename: queryClient,
       errors: [upward],
     },
@@ -74,7 +80,7 @@ tester.run("@meeting-assistant/frontend/feature-boundaries", featureBoundariesRu
     },
     {
       code: 'const page = await import("../../auth/forms/sign-in-form.tsx");',
-      filename: todosPage,
+      filename: meetingsPage,
       errors: [feature],
     },
   ],

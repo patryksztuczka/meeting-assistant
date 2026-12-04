@@ -1,13 +1,13 @@
 import { tester } from "../../../rule-tester.ts";
 import { moduleBoundariesRule } from "./module-boundaries.ts";
 
-const matcher = "packages/core/src/todos/tagging/tag-index.ts";
+const matcher = "packages/core/src/meetings/tagging/tag-index.ts";
 
 const adapter = "packages/mail/src/smtp-mailer.ts";
 
 const platformOptions = [{ indexOnly: ["packages/*/src/**"] }];
 
-const reference = "packages/core/src/todos/sharing/share-link.constants.ts";
+const reference = "packages/core/src/meetings/sharing/share-link.constants.ts";
 
 const rootOptions = [{ rootFiles: ["apps/*/src/*"] }];
 
@@ -21,32 +21,32 @@ tester.run("@meeting-assistant/effect/module-boundaries", moduleBoundariesRule, 
     { code: 'import { Effect } from "effect";', filename: matcher },
     {
       code: 'import { TagIndex } from "./tagging";',
-      filename: "packages/core/src/todos/todos.layer.ts",
+      filename: "packages/core/src/meetings/meetings.layer.ts",
     },
     { code: 'import { x } from "../other/deep/file";', filename: "scripts/tool.ts" },
     {
       code: 'import { ShareLinkStub } from "../sharing/testing";',
-      filename: "packages/core/src/todos/tagging/tag-index.test.ts",
+      filename: "packages/core/src/meetings/tagging/tag-index.test.ts",
     },
     {
       code: 'import { ShareLinkStub } from "../sharing/testing/index.ts";',
-      filename: "packages/core/src/todos/tagging/tag-index.test.ts",
+      filename: "packages/core/src/meetings/tagging/tag-index.test.ts",
     },
     {
       code: 'import { ShareLinkStub } from "../../sharing/testing/index.ts";',
-      filename: "packages/core/src/todos/tagging/testing/tag-index-suite.ts",
+      filename: "packages/core/src/meetings/tagging/testing/tag-index-suite.ts",
     },
     {
       code: 'import { ShareLinkStub } from "../../sharing/testing/index.ts";',
-      filename: "packages/core/src/todos/tagging/tests/tag-world.ts",
+      filename: "packages/core/src/meetings/tagging/tests/tag-world.ts",
     },
     {
-      code: 'import { TodoStore } from "../../core/src/todos/lists/index.ts";',
+      code: 'import { MeetingStore } from "../../core/src/meetings/lists/index.ts";',
       filename: adapter,
       options: platformOptions,
     },
     {
-      code: 'import { runConformance } from "../../core/src/todos/lists/testing/index.ts";',
+      code: 'import { runConformance } from "../../core/src/meetings/lists/testing/index.ts";',
       filename: "packages/mail/src/smtp-mailer.integration.test.ts",
       options: platformOptions,
     },
@@ -56,7 +56,7 @@ tester.run("@meeting-assistant/effect/module-boundaries", moduleBoundariesRule, 
       options: platformOptions,
     },
     {
-      code: 'import { ReminderClock } from "../../../packages/core/src/todos/reminders/reminder-clock.ts";',
+      code: 'import { ReminderClock } from "../../../packages/core/src/meetings/reminders/reminder-clock.ts";',
       filename: "apps/api/src/app.layer.ts",
       options: platformOptions,
     },
@@ -102,17 +102,17 @@ tester.run("@meeting-assistant/effect/module-boundaries", moduleBoundariesRule, 
     },
     {
       code: 'const { layerTestConfig } = require("../../../../../apps/api/src/testing/test-config.ts");',
-      filename: "packages/core/src/todos/sharing/share-link.test.ts",
+      filename: "packages/core/src/meetings/sharing/share-link.test.ts",
       options: rootOptions,
     },
     {
       code: 'type Env = typeof import("../../../../../apps/api/src/http/http.layer.ts");',
-      filename: "packages/core/src/todos/sharing/share-link.test.ts",
+      filename: "packages/core/src/meetings/sharing/share-link.test.ts",
       options: rootOptions,
     },
     {
       code: 'import config = require("../../../../../apps/api/src/testing/test-config.ts");',
-      filename: "packages/core/src/todos/sharing/share-link.test.ts",
+      filename: "packages/core/src/meetings/sharing/share-link.test.ts",
       options: rootOptions,
     },
   ],
@@ -137,7 +137,7 @@ tester.run("@meeting-assistant/effect/module-boundaries", moduleBoundariesRule, 
     },
     {
       code: 'import { AppLayer } from "../../../../../../apps/api/src/app.layer.ts";',
-      filename: "packages/core/src/todos/sharing/tests/share-link.test.ts",
+      filename: "packages/core/src/meetings/sharing/tests/share-link.test.ts",
       options: rootOptions,
       errors: [{ messageId: "rootFile" }],
     },
@@ -254,7 +254,7 @@ tester.run("@meeting-assistant/effect/module-boundaries", moduleBoundariesRule, 
     },
     {
       code: 'import { TagIndex } from "./tagging/tag-index";',
-      filename: "packages/core/src/todos/todos.layer.ts",
+      filename: "packages/core/src/meetings/meetings.layer.ts",
       errors: [{ messageId: "module" }],
     },
     {
@@ -274,17 +274,17 @@ tester.run("@meeting-assistant/effect/module-boundaries", moduleBoundariesRule, 
     },
     {
       code: 'import { ShareLinkStub } from "../sharing/testing/share-link-stub.ts";',
-      filename: "packages/core/src/todos/tagging/tag-index.test.ts",
+      filename: "packages/core/src/meetings/tagging/tag-index.test.ts",
       errors: [{ messageId: "module" }],
     },
     {
-      code: 'import type { TodoStore } from "../../core/src/todos/todo.store.ts";',
+      code: 'import type { MeetingStore } from "../../core/src/meetings/meeting.store.ts";',
       filename: adapter,
       options: platformOptions,
       errors: [{ messageId: "indexOnly" }],
     },
     {
-      code: 'import { runConformance } from "../../core/src/todos/lists/testing/index.ts";',
+      code: 'import { runConformance } from "../../core/src/meetings/lists/testing/index.ts";',
       filename: adapter,
       options: platformOptions,
       errors: [{ messageId: "testing" }],

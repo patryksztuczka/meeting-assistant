@@ -4,7 +4,7 @@ import { noForbiddenTermInSymbolNamesRule } from "./no-shape-in-symbol-names.ts"
 tester.run("anti-slop/no-shape-in-symbol-names", noForbiddenTermInSymbolNamesRule, {
   valid: [
     "type User = { id: string };",
-    "interface TodosApi { readonly list: () => void }",
+    "interface MeetingsApi { readonly list: () => void }",
   ],
   invalid: [
     {

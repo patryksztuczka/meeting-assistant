@@ -27,22 +27,22 @@ tester.run("@meeting-assistant/effect/layer-config-only-in-roots", layerConfigOn
     },
     {
       code: 'class A { static readonly layerConfig = Layer.unwrap(Effect.map(Config.Number("X"), (x) => A.layer({ x }))); }',
-      filename: "packages/core/src/todos/todo.service.ts",
+      filename: "packages/core/src/meetings/meetings.service.ts",
     },
     {
       code: "const x = Database.layer({ url, maxConnections: 2 });",
-      filename: "packages/core/src/todos/todo.service.test.ts",
+      filename: "packages/core/src/meetings/meetings.service.test.ts",
     },
   ],
   invalid: [
     {
-      code: 'layer(TodosService.layer.pipe(Layer.provide(Database.layerConfig)))("x", (it) => {});',
-      filename: "packages/core/src/todos/todo.service.test.ts",
+      code: 'layer(MeetingsService.layer.pipe(Layer.provide(Database.layerConfig)))("x", (it) => {});',
+      filename: "packages/core/src/meetings/meetings.service.test.ts",
       errors: [error],
     },
     {
       code: "class A { static readonly layer = this.layerNoDeps.pipe(Layer.provide(Database.layerConfig)); }",
-      filename: "packages/core/src/todos/todo.service.ts",
+      filename: "packages/core/src/meetings/meetings.service.ts",
       errors: [error],
     },
     {

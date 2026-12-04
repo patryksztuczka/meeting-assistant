@@ -1,7 +1,7 @@
 import { tester } from "../../../rule-tester.ts";
 import { noDomainAdaptersRule } from "./no-domain-adapters.ts";
 
-const domain = "packages/core/src/todos/todo-notifier.ts";
+const domain = "packages/core/src/meetings/meeting-notifier.ts";
 
 const platform = "packages/auth/src/better-auth.ts";
 
@@ -12,8 +12,14 @@ tester.run("@meeting-assistant/effect/no-domain-adapters", noDomainAdaptersRule,
     { code: 'import { type Database } from "@alchemy.run/sql";', filename: domain },
     { code: 'export type { Pool } from "pg";', filename: domain },
     { code: 'import { HttpApiBuilder } from "effect/http-api";', filename: domain },
-    { code: 'import { TodosApi, TodoId } from "@meeting-assistant/domain";', filename: domain },
-    { code: 'import { TodoId } from "@meeting-assistant/domain/todos/todo";', filename: domain },
+    {
+      code: 'import { MeetingsApi, MeetingId } from "@meeting-assistant/domain";',
+      filename: domain,
+    },
+    {
+      code: 'import { MeetingId } from "@meeting-assistant/domain/meetings/meeting";',
+      filename: domain,
+    },
     {
       code: 'import { Mailer } from "../mail/index.ts";',
       filename: domain,
@@ -22,14 +28,14 @@ tester.run("@meeting-assistant/effect/no-domain-adapters", noDomainAdaptersRule,
     { code: 'import { x } from "alchemy-utils";', filename: domain },
     { code: 'import { betterAuthLike } from "better-authority";', filename: domain },
     {
-      code: 'import { TodoStore } from "./todo.store.ts";',
+      code: 'import { MeetingStore } from "./meeting.store.ts";',
       filename: domain,
     },
     { code: 'import { betterAuth } from "better-auth";', filename: platform },
     { code: "const response = await fetch(url);", filename: platform },
     {
       code: 'import { FakeMailer } from "../../../mail/src/testing/fake-mailer.ts";',
-      filename: "packages/core/src/todos/todo.service.test.ts",
+      filename: "packages/core/src/meetings/meetings.service.test.ts",
     },
     { code: "const response = await client.fetch(url);", filename: domain },
     { code: "const options = { fetch: fetchWebhook };", filename: domain },
@@ -191,7 +197,7 @@ tester.run("@meeting-assistant/effect/no-domain-adapters", noDomainAdaptersRule,
       errors: [{ messageId: "platform" }],
     },
     {
-      code: 'import { TodoRepositoryLayer } from "@meeting-assistant/database";',
+      code: 'import { MeetingRepositoryLayer } from "@meeting-assistant/database";',
       filename: domain,
       errors: [{ messageId: "platform" }],
     },

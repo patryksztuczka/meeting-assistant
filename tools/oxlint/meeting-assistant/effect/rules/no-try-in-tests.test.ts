@@ -3,7 +3,7 @@ import { noTryInTestsRule } from "./no-try-in-tests.ts";
 
 const error = { messageId: "tryInTest" };
 
-const tryCatch = "try { await complete(todo); } catch (cause) { refusal = cause; }";
+const tryCatch = "try { await complete(meeting); } catch (cause) { refusal = cause; }";
 
 tester.run("@meeting-assistant/effect/no-try-in-tests", noTryInTestsRule, {
   valid: [

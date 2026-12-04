@@ -5,19 +5,19 @@ const error = { messageId: "dynamicMessage" };
 
 tester.run("@meeting-assistant/effect/log-literal-message", logLiteralMessageRule, {
   valid: [
-    'import { Effect } from "effect"; Effect.logInfo("Todo completed", { todoId, listId });',
+    'import { Effect } from "effect"; Effect.logInfo("Meeting completed", { meetingId, listId });',
     'import { Effect } from "effect"; Effect.logWarning(`Reference source unavailable`);',
     'import { Effect } from "effect"; Effect.log();',
     "const Effect = { logInfo: (m) => m }; Effect.logInfo(message);",
   ],
   invalid: [
     {
-      code: 'import { Effect } from "effect"; Effect.logInfo("Completed todo for " + todoId);',
+      code: 'import { Effect } from "effect"; Effect.logInfo("Completed meeting for " + meetingId);',
       errors: [error],
     },
     { code: 'import { Effect } from "effect"; Effect.logWarning(errorMessage);', errors: [error] },
     {
-      code: 'import { Effect } from "effect"; Effect.logError(`Failed for ${todoId}`);',
+      code: 'import { Effect } from "effect"; Effect.logError(`Failed for ${meetingId}`);',
       errors: [error],
     },
   ],
