@@ -36,7 +36,7 @@ You own the judgement: what gets built, its shape, how it splits, and whether wh
    - Read the step report. A playbook step marked skipped without a reason goes back to the delegate.
    - Read the diff. Rerun the decisive command yourself before you repeat a number to the user.
    - Run the `code-review` skill on the branch when the shape was a close call or the slice reached into another context.
-   - Verify on the real surface, as step 5 of the `playbook-feature` skill lists: `verify-web`, `verify-mobile`, `pnpm test:integration`.
+   - Verify on the real surface, as step 5 of the `playbook-feature` skill lists: `verify-web`, `pnpm test:integration`.
    - A finding a reviewer reports twice against a rule a skill already states goes through the `correct` skill.
 9. **Land.** Each delegate opens its pull request with the `file-pr` skill and links it. You watch the pull requests, answer review threads or send them back to the delegate, and keep the order the slices must merge in.
 

@@ -19,12 +19,11 @@ const READY_TIMEOUT_MS = 180_000;
 const STOP_GRACE_MS = 5_000;
 
 const USAGE =
-  "Usage: node scripts/dev.mjs [up|stop|status|ports|mobile|db:up|db:migrate|db:down]\n" +
+  "Usage: node scripts/dev.mjs [up|stop|status|ports|db:up|db:migrate|db:down]\n" +
   "  up          Postgres, migrations, the api and the web app (default)\n" +
   "  stop        stops a pnpm dev started from this worktree\n" +
   "  status      prints .dev/state.json when pnpm dev is running\n" +
   "  ports       prints the ports and URLs this worktree uses, without starting anything\n" +
-  "  mobile ...  builds apps/mobile for the iOS simulator and runs it on the running pnpm dev; arguments after -- go to expo run:ios\n" +
   "  db:up       starts this worktree's Postgres container\n" +
   "  db:migrate  applies packages/database/migrations to it\n" +
   "  db:down     stops the container and keeps its volume\n" +
@@ -358,46 +357,6 @@ function database(root, task) {
   return status;
 }
 
-function mobile(root, args) {
-  const state = runningState(root);
-
-  if (state === undefined || state.status !== "ready") {
-    process.stderr.write("dev: the dev stack of this checkout is not ready; run pnpm dev first\n");
-
-    return 1;
-  }
-
-  const { ports } = devEnvironment(root, process.env);
-
-  const variables = {
-    APP_VARIANT: "development",
-    EXPO_PUBLIC_API_URL: state.urls.web,
-    RCT_METRO_PORT: String(ports.metro),
-  };
-
-  process.stdout.write(
-    `dev: mobile app on api ${state.urls.web}, Metro on port ${String(ports.metro)}\n`,
-  );
-
-  const expo = spawnSync(
-    "pnpm",
-    [
-      "--silent",
-      "--filter",
-      "@meeting-assistant/mobile",
-      "exec",
-      "expo",
-      "run:ios",
-      "--port",
-      String(ports.metro),
-      ...args,
-    ],
-    { cwd: root, stdio: "inherit", env: { ...process.env, ...variables } },
-  );
-
-  return expo.status ?? 1;
-}
-
 async function main(argv) {
   const root = repositoryRoot();
   const task = argv[0] ?? "up";
@@ -423,13 +382,6 @@ async function main(argv) {
   }
 
   if (task === "db:up" || task === "db:migrate" || task === "db:down") return database(root, task);
-
-  if (task === "mobile") {
-    return mobile(
-      root,
-      argv.slice(1).filter((argument) => argument !== "--"),
-    );
-  }
 
   if (task === "cli") {
     const result = spawnSync(

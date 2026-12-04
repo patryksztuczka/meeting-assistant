@@ -26,10 +26,6 @@ Every mail the app sends locally, such as the account confirmation and the passw
 
 To try GitHub or Google sign-in, create an OAuth app with the provider and set its callback URL to `<web URL>/api/auth/callback/github` (or `/google`). Put `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, or the `GOOGLE_` pair, in `.env.local`. Without them the buttons do not appear.
 
-## Mobile app
-
-`apps/mobile` is a native Expo app on the same api (root ADR 0009). With `pnpm dev` running, `pnpm dev:mobile` builds it and opens it in the iOS simulator. [Mobile app](mobile.md) has the setup, the variants and the release steps.
-
 ## Before you push
 
 `pnpm check:changed` checks the files you touched. `pnpm verify` runs what CI runs, and the pre-push hook runs it too. Add `pnpm test:integration` when you touched SQL, migrations, auth or an endpoint.

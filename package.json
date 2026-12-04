@@ -5,7 +5,6 @@
   "scripts": {
     "prepare": "vp config",
     "dev": "node scripts/dev.mjs",
-    "dev:mobile": "node scripts/dev.mjs mobile",
     "db:up": "node scripts/dev.mjs db:up",
     "db:migrate": "node scripts/dev.mjs db:migrate",
     "check": "vp check",
@@ -30,14 +29,12 @@
     "sources:fetch": "node scripts/fetch-sources.mjs",
     "dev:status": "node scripts/dev.mjs status",
     "cli": "node scripts/dev.mjs cli",
-    "browser": "agent-browser",
-    "device": "agent-device"
+    "browser": "agent-browser"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",
     "@types/node": "catalog:",
     "agent-browser": "0.41.0",
-    "agent-device": "0.21.36",
     "knip": "6.44.0",
     "typescript": "catalog:",
     "varlock": "1.24.0",

@@ -16,7 +16,7 @@ Decided already: <the shape, contract and data shape you must build to. Raise a 
 report instead of departing from it>.
 You own: <paths you may write>. Write nothing else; what you need elsewhere goes in your report.
 Checkout: <this worktree on branch X | your own worktree from origin/master | branch X>.
-Done when: <the check that proves it: a test, a verify-web or verify-mobile run, a number with its command>.
+Done when: <the check that proves it: a test, a verify-web run, a number with its command>.
 Checks: `pnpm check:changed`, then `pnpm verify`<; `pnpm test:integration` for SQL, migrations, auth or an endpoint>.
 Machine: <what else runs here now, and whether you may run the dev stack, a simulator or a measurement>.
 Do not: start subagents; watch the pull request; deploy; <anything specific>.

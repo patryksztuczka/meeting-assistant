@@ -7,7 +7,6 @@
   },
   "dependencies": {
     "@alchemy.run/better-auth": "catalog:",
-    "@better-auth/expo": "1.7.14",
     "@better-auth/mcp": "1.7.14",
     "@better-auth/oauth-provider": "1.7.14",
     "@meeting-assistant/core": "workspace:*",
