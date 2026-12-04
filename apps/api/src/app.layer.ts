@@ -17,45 +17,50 @@ import {
   TodoRepositoryLayer,
   TranscriptRepositoryLayer,
 } from "@meeting-assistant/database";
-import {
-  GraphCalendarSource,
-  GraphCalendarSubscriptions,
-  GraphDirectory,
-  GraphMicrosoftTenant,
-  MicrosoftApp,
-} from "@meeting-assistant/microsoft-graph";
-import { Config, Effect, Layer } from "effect";
-import { FetchHttpClient, HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
+import { MicrosoftApp } from "@meeting-assistant/microsoft-graph";
+import { Config, Effect, Layer, Option } from "effect";
+import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
 
 import { HttpLayer } from "./http/http.layer.ts";
 import { McpLayer } from "./mcp/mcp.layer.ts";
+import { GraphLayer, layerMicrosoftNotConfigured } from "./microsoft.layer.ts";
 
 const OrganizationSettings = Effect.map(
   Config.option(Config.String("BOOTSTRAP_ADMIN_EMAIL")),
   (bootstrapAdminEmail) => ({ bootstrapAdminEmail }),
 );
 
-export const ServicesLayer = Layer.unwrap(
+const RepositoriesLayer = Layer.mergeAll(
+  TodoRepositoryLayer,
+  MeetingRepositoryLayer,
+  TranscriptRepositoryLayer,
+  OrganizationRepositoryLayer,
+  CalendarRepositoryLayer,
+  BotPolicyRepositoryLayer,
+);
+
+export const MeetingsLayer = Layer.unwrap(
+  Effect.map(OrganizationSettings, (settings) =>
+    MeetingsService.layer.pipe(
+      Layer.provide(CalendarService.layer(settings)),
+      Layer.provide(RepositoriesLayer),
+    ),
+  ),
+);
+
+export const SyncServicesLayer = Layer.unwrap(
   Effect.map(OrganizationSettings, (settings) =>
     Layer.mergeAll(
-      TodosService.layer,
-      TranscriptsService.layer,
       ConnectionService.layer(settings),
       DirectorySync.layer(settings),
       CalendarSyncService.layer(settings),
-    ).pipe(
-      Layer.provideMerge(MeetingsService.layer),
-      Layer.provideMerge(CalendarService.layer(settings)),
-      Layer.provide([
-        TodoRepositoryLayer,
-        MeetingRepositoryLayer,
-        TranscriptRepositoryLayer,
-        OrganizationRepositoryLayer,
-        CalendarRepositoryLayer,
-        BotPolicyRepositoryLayer,
-      ]),
-    ),
+    ).pipe(Layer.provideMerge(MeetingsLayer), Layer.provide(RepositoriesLayer)),
   ),
+);
+
+const ServicesLayer = Layer.mergeAll(TodosService.layer, TranscriptsService.layer).pipe(
+  Layer.provideMerge(SyncServicesLayer),
+  Layer.provide(RepositoriesLayer),
 );
 
 export const AppLayer = Layer.mergeAll(HttpLayer, McpLayer).pipe(Layer.provide(ServicesLayer));
@@ -64,12 +69,21 @@ export const OrganizationLayer = Layer.unwrap(
   Effect.map(OrganizationSettings, OrganizationService.layer),
 ).pipe(Layer.provide(OrganizationRepositoryLayer));
 
-export const MicrosoftGraphLayer = Layer.mergeAll(
-  GraphCalendarSource.layer,
-  GraphCalendarSubscriptions.layer,
-  GraphDirectory.layer,
-  GraphMicrosoftTenant.layer,
-).pipe(Layer.provide(MicrosoftApp.layerConfig), Layer.provide(FetchHttpClient.layer));
+export const MicrosoftLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const tenantId = yield* Config.option(Config.String("MICROSOFT_TENANT_ID"));
+
+    if (Option.isSome(tenantId)) {
+      return GraphLayer.pipe(Layer.provide(MicrosoftApp.layerConfig));
+    }
+
+    yield* Effect.logWarning(
+      "Microsoft 365 is not configured; calendars and the directory stay unread",
+    );
+
+    return layerMicrosoftNotConfigured(yield* Config.option(Config.URL("AUTH_BASE_URL")));
+  }),
+);
 
 const isAuthPath = (pathname: string) =>
   pathname === "/api/auth" ||
