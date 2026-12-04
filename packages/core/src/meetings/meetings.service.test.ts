@@ -46,6 +46,7 @@ const botSession = (
   meetingId,
   state,
   version: history.length,
+  attempt: 0,
   link,
   notetakerName: "Lucja Nowak Notetaker",
   chatMessage: "Recording a transcript for Łucja Nowak",

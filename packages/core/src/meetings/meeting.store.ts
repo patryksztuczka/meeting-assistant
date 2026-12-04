@@ -24,6 +24,7 @@ export interface BotSessionRecord {
   readonly meetingId: MeetingId;
   readonly state: BotSessionState;
   readonly version: number;
+  readonly attempt: number;
   readonly link: MeetingLink;
   readonly notetakerName: string;
   readonly chatMessage: string;
@@ -85,6 +86,7 @@ export interface SessionChange {
   readonly state: BotSessionState;
   readonly reason: HistoryReason;
   readonly detail: Option.Option<string>;
+  readonly attempt?: number;
   readonly recordingStartedAt?: DateTime.Utc;
   readonly recordingEndedAt?: DateTime.Utc;
   readonly endedAt?: DateTime.Utc;

@@ -27,6 +27,7 @@ const session = (overrides: Partial<BotSessionRecord> = {}): BotSessionRecord =>
   meetingId: MeetingId.make("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"),
   state: "scheduled",
   version: 3,
+  attempt: 0,
   link: MeetingLink.make("https://meet.google.com/abc-defg-hij"),
   notetakerName: "Ana Smith Notetaker",
   chatMessage: "Recording a transcript for Ana Smith",
@@ -131,6 +132,7 @@ describe("step: scheduled", () => {
     });
     assert.strictEqual(launchOf(result).attempt, 1);
     assert.strictEqual(result.memory.attempt, 1);
+    assert.strictEqual(Option.getOrThrow(result.change).attempt, 1);
     assert.strictEqual(iso(Option.getOrThrow(result.wakeAt)), iso(at("10:00:15")));
   });
 
@@ -201,6 +203,7 @@ describe("step: a Bot that should be running", () => {
       commands: ["StartBot"],
     });
     assert.strictEqual(launchOf(result).attempt, 2);
+    assert.strictEqual(Option.getOrThrow(result.change).attempt, 2);
   });
 
   it("kills a silent Bot after 45 s and starts the next attempt", () => {

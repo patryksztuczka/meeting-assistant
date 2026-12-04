@@ -38,6 +38,7 @@ const BotSessionRow = Schema.Struct({
   meetingId: MeetingId,
   state: BotSessionState,
   version: Schema.Int,
+  attempt: Schema.Int,
   link: MeetingLink,
   notetakerName: Schema.String,
   chatMessage: Schema.String,
@@ -98,6 +99,7 @@ const UpdateBotSession = Schema.Struct({
   expectedVersion: Schema.Int,
   change: Schema.Struct({
     state: BotSessionState,
+    attempt: Schema.optionalKey(Schema.Int),
     recordingStartedAt: Schema.optionalKey(Schema.DateTimeUtcFromDate),
     recordingEndedAt: Schema.optionalKey(Schema.DateTimeUtcFromDate),
     endedAt: Schema.optionalKey(Schema.DateTimeUtcFromDate),
@@ -121,7 +123,7 @@ export const MeetingRepositoryLayer = Layer.effect(
 
     const selectBotSessions = (condition: Statement.Fragment) => sql`
       select "bot_sessions"."id", "bot_sessions"."meetingId", "bot_sessions"."state",
-             "bot_sessions"."version", "bot_sessions"."link", "bot_sessions"."notetakerName",
+             "bot_sessions"."version", "bot_sessions"."attempt", "bot_sessions"."link", "bot_sessions"."notetakerName",
              "bot_sessions"."chatMessage", "bot_sessions"."rules",
              "meetings"."endsAt" as "meetingEndsAt", "bot_sessions"."scheduledFor",
              "bot_sessions"."recordingStartedAt", "bot_sessions"."recordingEndedAt",

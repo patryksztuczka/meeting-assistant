@@ -39,6 +39,7 @@ const applyChange = (session: BotSessionRecord, change: SessionChange): BotSessi
   ...session,
   state: change.state,
   version: session.version + 1,
+  attempt: change.attempt ?? session.attempt,
   recordingStartedAt: Option.orElse(
     Option.fromUndefinedOr(change.recordingStartedAt),
     () => session.recordingStartedAt,

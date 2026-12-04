@@ -389,7 +389,7 @@ const restartOrGiveUp = (
       session.state === "recording" ? "recording" : "starting",
       "container_lost",
       next,
-      { detail: Option.some(`attempt ${memory.attempt}`) },
+      { detail: Option.some(`attempt ${memory.attempt}`), attempt: next.attempt },
       [...killFirst, startBot(session, next)],
     );
   }
@@ -470,7 +470,9 @@ const onTime = ({ session, observed }: StepInput, memory: DriverMemory): Decisio
 
       const started = startAttempt(memory, observed.now);
 
-      return moveTo("starting", "bot_started", started, {}, [startBot(session, started)]);
+      return moveTo("starting", "bot_started", started, { attempt: started.attempt }, [
+        startBot(session, started),
+      ]);
     }
 
     case "starting":

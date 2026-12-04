@@ -289,6 +289,7 @@ describe("MeetingStore on Postgres", () => {
         assert.strictEqual(loaded.meetingId, sent.meetingId);
         assert.strictEqual(loaded.state, "scheduled");
         assert.strictEqual(loaded.version, 0);
+        assert.strictEqual(loaded.attempt, 0);
         assert.strictEqual(loaded.link, link);
         assert.strictEqual(loaded.notetakerName, "Alice Notetaker");
         assert.strictEqual(loaded.chatMessage, "Recording a transcript for Alice");
@@ -327,7 +328,12 @@ describe("MeetingStore on Postgres", () => {
           state: "starting",
           reason: "bot_started",
           detail: Option.some("attempt 1"),
+          attempt: 1,
         });
+
+        const attemptAfterStart = Option.getOrThrow(
+          yield* store.loadBotSession(sent.botSessionId),
+        ).attempt;
 
         const recording = yield* store.commitChange(sent.botSessionId, 1, {
           state: "recording",
@@ -340,6 +346,7 @@ describe("MeetingStore on Postgres", () => {
           state: "recording",
           reason: "container_lost",
           detail: Option.some("attempt 2"),
+          attempt: 2,
         });
 
         const after = yield* DateTime.now;
@@ -354,6 +361,8 @@ describe("MeetingStore on Postgres", () => {
         );
         assert.strictEqual(loaded.state, "recording");
         assert.strictEqual(loaded.version, 3);
+        assert.strictEqual(attemptAfterStart, 1);
+        assert.strictEqual(loaded.attempt, 2);
         assert.deepStrictEqual(
           Option.map(loaded.recordingStartedAt, DateTime.formatIso),
           Option.some("2026-12-07T10:03:00.000Z"),

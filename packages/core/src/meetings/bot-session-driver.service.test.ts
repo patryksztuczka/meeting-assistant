@@ -35,6 +35,7 @@ const scheduledSession: BotSessionRecord = {
   meetingId: MeetingId.make("1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"),
   state: "scheduled",
   version: 1,
+  attempt: 0,
   link: MeetingLink.make("https://meet.google.com/abc-defg-hij"),
   notetakerName: "Ana Smith Notetaker",
   chatMessage: "Recording a transcript for Ana Smith",
@@ -111,6 +112,7 @@ const postgresStore = (world: World): Partial<MeetingStoreApi> => ({
           ...current,
           state: change.state,
           version: current.version + 1,
+          attempt: change.attempt ?? current.attempt,
         });
         yield* record(world, `commit:${change.state}:${change.reason}`);
 

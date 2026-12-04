@@ -36,6 +36,7 @@ const session = (state: BotSessionState): BotSessionRecord => ({
   meetingId,
   state,
   version: 4,
+  attempt: 2,
   link: MeetingLink.make("https://meet.google.com/abc-defg-hij"),
   notetakerName: "Alice's Notetaker",
   chatMessage: "",

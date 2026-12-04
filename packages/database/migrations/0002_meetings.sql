@@ -17,6 +17,7 @@ create table "bot_sessions" (
   "meetingId" uuid not null references "meetings" ("id") on delete cascade,
   "state" text not null check ("state" in ('scheduled', 'starting', 'in_lobby', 'recording', 'processing', 'done', 'not_admitted', 'failed', 'cancelled')),
   "version" integer not null default 0,
+  "attempt" integer not null default 0 check ("attempt" >= 0),
   "link" text not null,
   "notetakerName" text not null,
   "chatMessage" text not null,
