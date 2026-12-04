@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { BotSessionId, MeetingId, MeetingLink } from "@meeting-assistant/domain/meetings/meeting";
+import { BotSessionId, MeetingId } from "@meeting-assistant/domain/meetings/meeting";
 import type { BotSessionState } from "@meeting-assistant/domain/meetings/meeting";
 import { TranscriptId } from "@meeting-assistant/domain/transcripts/transcript";
 import { DateTime, Duration, Effect, Fiber, Layer, Option, Ref, Stream } from "effect";
@@ -7,14 +7,11 @@ import { TestClock } from "effect/testing";
 
 import {
   BotSessionUnavailableError,
-  MeetingStore,
   MeetingsService,
-  RecordingArchive,
   RecordingReadError,
   TranscriptionOutcome,
 } from "../meetings/index.ts";
-import type { AudioChunk, BotSessionRecord, Recording } from "../meetings/index.ts";
-import { defaultOrganizationPolicy } from "../organization/index.ts";
+import type { AudioChunk, BotSessionSnapshot, Recording } from "../meetings/index.ts";
 import { SpeechToTextArchive } from "./speech-to-text-archive.ts";
 import { SpeechToText } from "./speech-to-text.ts";
 import type { SpeechToTextAudio, SpeechToTextResult } from "./speech-to-text.ts";
@@ -31,25 +28,10 @@ const transcriptId = TranscriptId.make("9d8c7b6a-5f4e-4d3c-8b2a-190807060504");
 
 const at = (time: string) => DateTime.makeUnsafe(`2026-12-04T${time}Z`);
 
-const session = (state: BotSessionState): BotSessionRecord => ({
-  id: botSessionId,
+const session = (state: BotSessionState): BotSessionSnapshot => ({
   meetingId,
   state,
-  version: 4,
-  attempt: 2,
-  link: MeetingLink.make("https://meet.google.com/abc-defg-hij"),
-  notetakerName: "Alice's Notetaker",
-  chatMessage: "",
-  rules: {
-    lobbyTimeout: Duration.minutes(10),
-    leaveRules: defaultOrganizationPolicy.leaveRules,
-  },
-  meetingEndsAt: Option.none(),
-  scheduledFor: at("09:59:00.000"),
   recordingStartedAt: Option.some(at("10:00:00.000")),
-  recordingEndedAt: Option.some(at("10:02:30.000")),
-  endedAt: Option.none(),
-  createdAt: at("09:58:00.000"),
 });
 
 const chunk = (
@@ -137,16 +119,6 @@ const transcribeIn = <E>(
     const attempts = yield* Ref.make(0);
 
     const ports = Layer.mergeAll(
-      Layer.mock(MeetingStore)({
-        loadBotSession: () =>
-          Effect.succeed(
-            scenario.state === undefined ? Option.none() : Option.some(session(scenario.state)),
-          ),
-      }),
-      Layer.mock(RecordingArchive)({
-        read: () => scenario.recording ?? Effect.succeed(rejoinedRecording),
-        remove: (id) => append(observed.removed)(id),
-      }),
       Layer.mock(SpeechToText)({
         transcribe: ({ contentType, durationMs, bytes }) =>
           Effect.gen(function* () {
@@ -165,6 +137,12 @@ const transcribeIn = <E>(
           append(observed.transcripts)(transcript).pipe(Effect.as(transcriptId)),
       }),
       Layer.mock(MeetingsService)({
+        readBotSession: () =>
+          Effect.succeed(
+            scenario.state === undefined ? Option.none() : Option.some(session(scenario.state)),
+          ),
+        readRecording: () => scenario.recording ?? Effect.succeed(rejoinedRecording),
+        discardCancelledRecording: (id) => append(observed.removed)(id),
         reportTranscription: (_, outcome) =>
           (scenario.report ?? Effect.void).pipe(Effect.andThen(append(observed.outcomes)(outcome))),
       }),

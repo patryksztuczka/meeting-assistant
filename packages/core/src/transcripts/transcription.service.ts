@@ -1,12 +1,7 @@
 import type { BotSessionId } from "@meeting-assistant/domain/meetings/meeting";
 import { Context, DateTime, Duration, Effect, Layer, Option, Predicate, Schedule } from "effect";
 
-import {
-  MeetingStore,
-  MeetingsService,
-  RecordingArchive,
-  TranscriptionOutcome,
-} from "../meetings/index.ts";
+import { MeetingsService, TranscriptionOutcome } from "../meetings/index.ts";
 import {
   attemptStartsMs,
   joinedDurationMs,
@@ -33,8 +28,6 @@ export class TranscriptionService extends Context.Service<
   TranscriptionServiceApi
 >()("meeting-assistant/core/transcripts/TranscriptionService", {
   make: Effect.gen(function* () {
-    const sessions = yield* MeetingStore;
-    const recordings = yield* RecordingArchive;
     const meetings = yield* MeetingsService;
     const speechToText = yield* SpeechToText;
     const rawResults = yield* SpeechToTextArchive;
@@ -48,14 +41,14 @@ export class TranscriptionService extends Context.Service<
 
     const transcribe = Effect.fn("TranscriptionService.transcribe")(
       function* (id: BotSessionId) {
-        const session = yield* sessions.loadBotSession(id);
+        const session = yield* meetings.readBotSession(id);
 
         if (Option.isNone(session)) {
           return yield* Effect.logWarning("No Bot Session to transcribe");
         }
 
         if (session.value.state === "cancelled") {
-          return yield* recordings.remove(id);
+          return yield* meetings.discardCancelledRecording(id);
         }
 
         if (session.value.state !== "processing") {
@@ -64,7 +57,7 @@ export class TranscriptionService extends Context.Service<
           );
         }
 
-        const recording = yield* recordings.read(id);
+        const recording = yield* meetings.readRecording(id);
         const [firstChunk] = recording.chunks;
 
         if (firstChunk === undefined) {

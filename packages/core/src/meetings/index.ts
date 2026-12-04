@@ -49,7 +49,12 @@ export {
 
 export { MeetingsService } from "./meetings.service.ts";
 
-export type { LatestBotSession, MeetingAccess, MeetingsServiceApi } from "./meetings.service.ts";
+export type {
+  BotSessionSnapshot,
+  LatestBotSession,
+  MeetingAccess,
+  MeetingsServiceApi,
+} from "./meetings.service.ts";
 
 export { RecordingArchive, RecordingPart } from "./recording-archive.ts";
 

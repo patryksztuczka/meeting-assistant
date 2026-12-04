@@ -29,7 +29,11 @@ import { adHocReuseSince } from "./meeting-link.ts";
 import { meetingRange } from "./meeting-range.ts";
 import { MeetingStore } from "./meeting.store.ts";
 import type { BotSessionWithHistory, MeetingRecord } from "./meeting.store.ts";
-import type { BotSessionUnavailableError, RecordingReadError } from "./meetings.errors.ts";
+import type {
+  BotSessionUnavailableError,
+  RecordingReadError,
+  RecordingWriteError,
+} from "./meetings.errors.ts";
 import { notetakerChatMessage, notetakerName } from "./notetaker-name.ts";
 import { RecordingArchive } from "./recording-archive.ts";
 import type { Recording } from "./recording-archive.ts";
@@ -39,6 +43,12 @@ export interface LatestBotSession {
   readonly id: BotSessionId;
   readonly state: BotSessionState;
   readonly reason: HistoryReason;
+}
+
+export interface BotSessionSnapshot {
+  readonly meetingId: MeetingId;
+  readonly state: BotSessionState;
+  readonly recordingStartedAt: Option.Option<DateTime.Utc>;
 }
 
 export interface MeetingAccess {
@@ -67,7 +77,11 @@ export interface MeetingsServiceApi {
     userId: UserId,
     id: MeetingId,
   ) => Effect.Effect<MeetingAccess, MeetingNotFoundError>;
+  readonly readBotSession: (id: BotSessionId) => Effect.Effect<Option.Option<BotSessionSnapshot>>;
   readonly readRecording: (id: BotSessionId) => Effect.Effect<Recording, RecordingReadError>;
+  readonly discardCancelledRecording: (
+    id: BotSessionId,
+  ) => Effect.Effect<void, RecordingWriteError>;
   readonly reportTranscription: (
     id: BotSessionId,
     outcome: TranscriptionOutcome,
@@ -256,6 +270,36 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         };
       });
 
+      const readBotSession = Effect.fn("MeetingsService.readBotSession")(function* (
+        id: BotSessionId,
+      ) {
+        const session = yield* store.loadBotSession(id);
+
+        return Option.map(
+          session,
+          ({ meetingId, state, recordingStartedAt }): BotSessionSnapshot => ({
+            meetingId,
+            state,
+            recordingStartedAt,
+          }),
+        );
+      });
+
+      const discardCancelledRecording = Effect.fn("MeetingsService.discardCancelledRecording")(
+        function* (id: BotSessionId) {
+          const session = yield* store.loadBotSession(id);
+
+          if (!Option.exists(session, ({ state }) => state === "cancelled")) {
+            return yield* Effect.logWarning("Recording kept: its Bot Session was not cancelled", {
+              botSessionId: id,
+              state: Option.getOrNull(Option.map(session, ({ state }) => state)),
+            });
+          }
+
+          yield* archive.remove(id);
+        },
+      );
+
       const readRecording = Effect.fn("MeetingsService.readRecording")(function* (
         id: BotSessionId,
       ) {
@@ -297,7 +341,9 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         getMeeting,
         listMeetings,
         requireAccess,
+        readBotSession,
         readRecording,
+        discardCancelledRecording,
         reportTranscription,
         wakeOverdue,
       };

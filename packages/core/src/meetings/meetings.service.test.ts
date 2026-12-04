@@ -19,6 +19,7 @@ import type {
 import { BotSessionUnavailableError } from "./meetings.errors.ts";
 import { MeetingsService } from "./meetings.service.ts";
 import { RecordingArchive } from "./recording-archive.ts";
+import type { RecordingArchiveApi } from "./recording-archive.ts";
 
 const at = (time: string) => DateTime.makeUnsafe(`2026-12-04T${time}:00.000Z`);
 
@@ -112,6 +113,7 @@ const withService = <A, E>(
   store: Partial<MeetingStoreApi>,
   test: (service: MeetingsService["Service"], mailbox: Mailbox) => Effect.Effect<A, E>,
   existingMailbox?: Mailbox,
+  archive: Partial<RecordingArchiveApi> = {},
 ) =>
   Effect.gen(function* () {
     const mailbox = existingMailbox ?? (yield* makeMailbox);
@@ -132,7 +134,7 @@ const withService = <A, E>(
             Layer.mergeAll(
               Layer.mock(MeetingStore, store),
               mailboxLayer,
-              Layer.mock(RecordingArchive, {}),
+              Layer.mock(RecordingArchive, archive),
             ),
           ),
         ),
@@ -413,5 +415,56 @@ describe("MeetingsService for Transcripts and the sweep", () => {
           assert.deepStrictEqual(yield* Ref.get(mailbox.sent), ["Wake:first"]);
         }),
     ),
+  );
+
+  it.effect("reads a Bot Session's Meeting, state and recording start for Transcripts", () =>
+    withService(
+      {
+        loadBotSession: (id) =>
+          Effect.succeed(
+            id === secondSessionId
+              ? Option.some({ ...recording, recordingStartedAt: Option.some(at("09:42")) })
+              : Option.none(),
+          ),
+      },
+      (service) =>
+        Effect.gen(function* () {
+          const found = Option.getOrThrow(yield* service.readBotSession(secondSessionId));
+
+          assert.strictEqual(found.meetingId, meetingId);
+          assert.strictEqual(found.state, "recording");
+          assert.deepStrictEqual(
+            Option.map(found.recordingStartedAt, DateTime.formatIso),
+            Option.some("2026-12-04T09:42:00.000Z"),
+          );
+          assert.isTrue(Option.isNone(yield* service.readBotSession(firstSessionId)));
+        }),
+    ),
+  );
+
+  it.effect("discards the Recording of a cancelled Bot Session and keeps any other", () =>
+    Effect.gen(function* () {
+      const removed = yield* Ref.make<ReadonlyArray<BotSessionId>>([]);
+
+      const cancelled = botSession(firstSessionId, "cancelled", "09:00", [
+        entry(1, "09:00", "scheduled", "sent"),
+        entry(2, "09:05", "cancelled", "cancelled_by_owner"),
+      ]);
+
+      yield* withService(
+        {
+          loadBotSession: (id) => Effect.succeedSome(id === firstSessionId ? cancelled : recording),
+        },
+        (service) =>
+          Effect.gen(function* () {
+            yield* service.discardCancelledRecording(firstSessionId);
+            yield* service.discardCancelledRecording(secondSessionId);
+          }),
+        undefined,
+        { remove: (id) => Ref.update(removed, (ids) => [...ids, id]) },
+      );
+
+      assert.deepStrictEqual(yield* Ref.get(removed), [firstSessionId]);
+    }),
   );
 });
