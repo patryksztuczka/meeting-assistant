@@ -1,12 +1,18 @@
 import {
   CalendarSource,
   CalendarSourceError,
+  CalendarSubscriptionError,
+  CalendarSubscriptions,
   DeltaCursorExpiredError,
+  SubscriptionGoneError,
 } from "@meeting-assistant/core/calendar";
 import type {
   DeltaCursor,
   GraphEventId,
+  GraphSubscription,
   ICalUId,
+  LifecycleEvent,
+  SubscriptionId,
   TimeWindow,
 } from "@meeting-assistant/core/calendar";
 import {
@@ -18,7 +24,7 @@ import {
   MicrosoftUnavailableError,
 } from "@meeting-assistant/core/organization";
 import type { DirectoryPerson, DirectoryPersonKind } from "@meeting-assistant/core/organization";
-import { Context, DateTime, Effect, Layer, Option, Result } from "effect";
+import { Context, DateTime, Effect, Layer, Option, Redacted, Result, identity } from "effect";
 import type { Duration } from "effect";
 
 import { fakeCalendars } from "./fake-calendars.ts";
@@ -31,7 +37,10 @@ import type {
   FakeEventRequest,
   FakeEventTimes,
   FakeResponse,
+  CopyNotice,
 } from "./fake-calendars.ts";
+import { fakeSubscriptions } from "./fake-subscriptions.ts";
+import type { FakeNotificationPost } from "./fake-subscriptions.ts";
 
 const CALENDARS_READ = "Calendars.Read";
 
@@ -77,6 +86,7 @@ export interface FakeCalendarFailure {
 
 export type FakeFailure =
   | FakeCalendarFailure
+  | { readonly service: "subscriptions" }
   | { readonly service: "directory" }
   | { readonly service: "tenant" };
 
@@ -84,6 +94,7 @@ export interface FakeMicrosoft365Options {
   readonly tenantId?: string;
   readonly clientId?: string;
   readonly redirectUri?: string;
+  readonly subscriptionsEnabled?: boolean;
 }
 
 export interface FakeMicrosoft365Api {
@@ -115,6 +126,18 @@ export interface FakeMicrosoft365Api {
     person: FakeContact,
   ) => Effect.Effect<Option.Option<GraphEventId>>;
   readonly expireDeltaCursors: (mailbox: EntraObjectId) => Effect.Effect<void>;
+  readonly dropNotifications: (drop: boolean) => Effect.Effect<void>;
+  readonly delayNotifications: (delay: Duration.Input) => Effect.Effect<void>;
+  readonly sendLifecycleNotification: (
+    mailbox: EntraObjectId,
+    event: LifecycleEvent,
+    delay?: Duration.Input,
+  ) => Effect.Effect<void>;
+  readonly expireSubscription: (mailbox: EntraObjectId) => Effect.Effect<void>;
+  readonly subscriptionsOf: (
+    mailbox: EntraObjectId,
+  ) => Effect.Effect<ReadonlyArray<GraphSubscription>>;
+  readonly takeDueNotifications: Effect.Effect<ReadonlyArray<FakeNotificationPost>>;
   readonly failNext: (failure: FakeFailure, count?: number) => Effect.Effect<void>;
 }
 
@@ -178,7 +201,7 @@ const makeFake = (options: FakeMicrosoft365Options) =>
         : Option.filter(Option.fromNullishOr(failures.splice(index, 1)[0]), matches);
     };
 
-    const consumeFailure = (service: "directory" | "tenant"): boolean =>
+    const consumeFailure = (service: "subscriptions" | "directory" | "tenant"): boolean =>
       Option.isSome(takeFailure((failure): failure is FakeFailure => failure.service === service));
 
     const mailboxOf = (address: string) =>
@@ -192,6 +215,19 @@ const makeFake = (options: FakeMicrosoft365Options) =>
       );
 
     const calendars = fakeCalendars(tenantId, mailboxOf);
+    const subscriptions = fakeSubscriptions(tenantId);
+
+    const changeCalendars = <A>(
+      change: (now: DateTime.Utc) => A,
+      notices: (result: A) => ReadonlyArray<CopyNotice>,
+    ) =>
+      Effect.map(DateTime.now, (now) => {
+        const result = change(now);
+
+        subscriptions.notifyChanges(notices(result), now);
+
+        return result;
+      });
 
     const readableMailbox = Effect.fn("FakeMicrosoft365.readableMailbox")(function* (
       mailbox: EntraObjectId,
@@ -322,48 +358,77 @@ const makeFake = (options: FakeMicrosoft365Options) =>
 
         return redirect.toString();
       }),
-      createEvent: Effect.fn("FakeMicrosoft365.createEvent")(function* (request: FakeEventRequest) {
-        return calendars.create(request, yield* DateTime.now).event;
-      }),
-      move: Effect.fn("FakeMicrosoft365.move")(function* (iCalUId: ICalUId, times: FakeEventTimes) {
-        calendars.move(iCalUId, times, yield* DateTime.now);
-      }),
-      update: Effect.fn("FakeMicrosoft365.update")(function* (
-        iCalUId: ICalUId,
-        change: FakeEventChange,
-      ) {
-        return calendars.update(iCalUId, change, yield* DateTime.now).event;
-      }),
-      cancel: Effect.fn("FakeMicrosoft365.cancel")(function* (
-        iCalUId: ICalUId,
-        options: { readonly attendeeCopies?: AttendeeCopies } = {},
-      ) {
-        calendars.cancel(iCalUId, options.attendeeCopies ?? "cancelled", yield* DateTime.now);
-      }),
-      respond: Effect.fn("FakeMicrosoft365.respond")(function* (
-        iCalUId: ICalUId,
-        person: FakeContact,
-        response: FakeResponse,
-        at?: DateTime.Utc,
-      ) {
-        const now = yield* DateTime.now;
-
-        calendars.respond(iCalUId, person, response, at ?? now, now);
-      }),
-      inviteToOccurrence: Effect.fn("FakeMicrosoft365.inviteToOccurrence")(function* (
-        iCalUId: ICalUId,
-        attendee: FakeAttendee,
-      ) {
-        calendars.inviteToOccurrence(iCalUId, attendee, yield* DateTime.now);
-      }),
-      removeFromCalendar: Effect.fn("FakeMicrosoft365.removeFromCalendar")(function* (
-        iCalUId: ICalUId,
-        person: FakeContact,
-      ) {
-        calendars.removeFromCalendar(iCalUId, person, yield* DateTime.now);
-      }),
+      createEvent: (request) =>
+        changeCalendars(
+          (now) => calendars.create(request, now),
+          ({ notices }) => notices,
+        ).pipe(
+          Effect.map(({ event }) => event),
+          Effect.withSpan("FakeMicrosoft365.createEvent"),
+        ),
+      move: (iCalUId, times) =>
+        changeCalendars((now) => calendars.move(iCalUId, times, now), identity).pipe(
+          Effect.asVoid,
+          Effect.withSpan("FakeMicrosoft365.move"),
+        ),
+      update: (iCalUId, change) =>
+        changeCalendars(
+          (now) => calendars.update(iCalUId, change, now),
+          ({ notices }) => notices,
+        ).pipe(
+          Effect.map(({ event }) => event),
+          Effect.withSpan("FakeMicrosoft365.update"),
+        ),
+      cancel: (iCalUId, cancelOptions = {}) =>
+        changeCalendars(
+          (now) => calendars.cancel(iCalUId, cancelOptions.attendeeCopies ?? "cancelled", now),
+          identity,
+        ).pipe(Effect.asVoid, Effect.withSpan("FakeMicrosoft365.cancel")),
+      respond: (iCalUId, person, response, at) =>
+        changeCalendars(
+          (now) => calendars.respond(iCalUId, person, response, at ?? now, now),
+          identity,
+        ).pipe(Effect.asVoid, Effect.withSpan("FakeMicrosoft365.respond")),
+      inviteToOccurrence: (iCalUId, attendee) =>
+        changeCalendars(
+          (now) => calendars.inviteToOccurrence(iCalUId, attendee, now),
+          identity,
+        ).pipe(Effect.asVoid, Effect.withSpan("FakeMicrosoft365.inviteToOccurrence")),
+      removeFromCalendar: (iCalUId, person) =>
+        changeCalendars((now) => calendars.removeFromCalendar(iCalUId, person, now), identity).pipe(
+          Effect.asVoid,
+          Effect.withSpan("FakeMicrosoft365.removeFromCalendar"),
+        ),
       eventIdOf: (iCalUId, person) => Effect.sync(() => calendars.copyIdOf(iCalUId, person)),
       expireDeltaCursors: (mailbox) => Effect.sync(() => calendars.expireCursors(mailbox)),
+      dropNotifications: (drop) => Effect.sync(() => subscriptions.dropChanges(drop)),
+      delayNotifications: (delay) => Effect.sync(() => subscriptions.delayChanges(delay)),
+      sendLifecycleNotification: Effect.fn("FakeMicrosoft365.sendLifecycleNotification")(function* (
+        mailbox: EntraObjectId,
+        event: LifecycleEvent,
+        delay: Duration.Input = 0,
+      ) {
+        const sent = subscriptions.sendLifecycle(mailbox, event, delay, yield* DateTime.now);
+
+        if (sent === 0) {
+          return yield* Effect.die(`FakeMicrosoft365 has no Graph Subscription for ${mailbox}`);
+        }
+      }),
+      expireSubscription: Effect.fn("FakeMicrosoft365.expireSubscription")(function* (
+        mailbox: EntraObjectId,
+      ) {
+        subscriptions.expire(mailbox, yield* DateTime.now);
+      }),
+      subscriptionsOf: Effect.fn("FakeMicrosoft365.subscriptionsOf")(function* (
+        mailbox: EntraObjectId,
+      ) {
+        return subscriptions
+          .activeOf(mailbox, yield* DateTime.now)
+          .map(({ id, expiresAt }) => ({ id, expiresAt }));
+      }),
+      takeDueNotifications: Effect.map(DateTime.now, subscriptions.takeDue).pipe(
+        Effect.withSpan("FakeMicrosoft365.takeDueNotifications"),
+      ),
       failNext: Effect.fn("FakeMicrosoft365.failNext")(function* (failure: FakeFailure, count = 1) {
         yield* Effect.void;
         failures.push(...Array.from({ length: count }, () => failure));
@@ -455,8 +520,88 @@ const makeFake = (options: FakeMicrosoft365Options) =>
       }),
     });
 
+    type SubscriptionOperation = "create" | "renew" | "reauthorize" | "remove";
+
+    const subscriptionError = (
+      operation: SubscriptionOperation,
+      retryable: boolean,
+      cause: string,
+    ) => new CalendarSubscriptionError({ operation, retryable, cause });
+
+    const injectedSubscriptionFailure = (operation: SubscriptionOperation) =>
+      consumeFailure("subscriptions")
+        ? Effect.fail(subscriptionError(operation, true, "Graph answered 503"))
+        : Effect.void;
+
+    const activeOrGone = (id: SubscriptionId, now: DateTime.Utc) =>
+      Effect.fromOption(Option.fromNullishOr(subscriptions.active(id, now))).pipe(
+        Effect.mapError(() => new SubscriptionGoneError({ subscriptionId: id })),
+      );
+
+    const outOfRange = (operation: SubscriptionOperation) =>
+      subscriptionError(operation, false, "Graph answered 400: expirationDateTime is out of range");
+
+    const subscriptionsEnabled = options.subscriptionsEnabled ?? true;
+
+    const calendarSubscriptions = CalendarSubscriptions.of({
+      enabled: subscriptionsEnabled,
+      create: Effect.fn("FakeMicrosoft365.createSubscription")(function* (
+        mailbox: EntraObjectId,
+        clientState: Redacted.Redacted<string>,
+        expiresAt: DateTime.Utc,
+      ) {
+        const now = yield* DateTime.now;
+
+        yield* injectedSubscriptionFailure("create");
+
+        if (!subscriptionsEnabled) {
+          return yield* subscriptionError("create", false, "no notification URL is configured");
+        }
+
+        yield* readableMailbox(mailbox).pipe(
+          Effect.mapError((error) =>
+            subscriptionError("create", false, `Graph refused the mailbox: ${error.reason}`),
+          ),
+        );
+
+        if (!subscriptions.withinLifetime(expiresAt, now)) return yield* outOfRange("create");
+
+        return subscriptions.create(mailbox, Redacted.value(clientState), expiresAt);
+      }),
+      renew: Effect.fn("FakeMicrosoft365.renewSubscription")(function* (
+        id: SubscriptionId,
+        expiresAt: DateTime.Utc,
+      ) {
+        const now = yield* DateTime.now;
+
+        yield* injectedSubscriptionFailure("renew");
+        const subscription = yield* activeOrGone(id, now);
+
+        if (!subscriptions.withinLifetime(expiresAt, now)) return yield* outOfRange("renew");
+
+        subscription.expiresAt = expiresAt;
+
+        return { id, expiresAt };
+      }),
+      reauthorize: Effect.fn("FakeMicrosoft365.reauthorizeSubscription")(function* (
+        id: SubscriptionId,
+      ) {
+        const now = yield* DateTime.now;
+
+        yield* injectedSubscriptionFailure("reauthorize");
+        const subscription = yield* activeOrGone(id, now);
+
+        subscription.needsReauthorization = false;
+      }),
+      remove: Effect.fn("FakeMicrosoft365.removeSubscription")(function* (id: SubscriptionId) {
+        yield* injectedSubscriptionFailure("remove");
+        subscriptions.remove(id);
+      }),
+    });
+
     return Context.make(FakeMicrosoft365, api).pipe(
       Context.add(CalendarSource, calendarSource),
+      Context.add(CalendarSubscriptions, calendarSubscriptions),
       Context.add(Directory, directory),
       Context.add(MicrosoftTenant, tenant),
     );

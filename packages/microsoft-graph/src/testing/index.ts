@@ -22,3 +22,5 @@ export type {
   FakeMeetingLinkKind,
   FakeResponse,
 } from "./fake-calendars.ts";
+
+export type { FakeNotificationPost } from "./fake-subscriptions.ts";
