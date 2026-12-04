@@ -64,7 +64,7 @@ Each meeting keeps a history of what the Notetaker did, in sentences your assist
 
 > Cancel the Notetaker in my current meeting.
 
-The Notetaker leaves, nothing is transcribed and the audio recorded so far is deleted. This cannot be undone. Once the meeting has ended and the Transcript is being made, it is too late to cancel.
+Only the meeting's Owner can cancel its Notetaker. The Notetaker leaves, nothing is transcribed and the audio recorded so far is deleted. This cannot be undone. Once the meeting has ended and the Transcript is being made, it is too late to cancel.
 
 ## Get a Transcript
 
@@ -80,8 +80,29 @@ A Transcript comes as Markdown with speaker names and times, as WebVTT, or as JS
 
 A Transcript of more than about an hour of talk is too long to hand to your assistant in one piece. It gets a download link instead, and an assistant that can run commands downloads the file from it. You can also ask for a link for a short Transcript, which is the quickest way to save one as a file.
 
+## Who can read a meeting
+
+You can read a meeting and its Transcript when:
+
+- you own it;
+- you were invited to it and did not decline;
+- its Owner shared it with you.
+
+A meeting you sent a Notetaker to by link has no invitation behind it, so only you can read it until you share it. Asking your assistant for your meetings lists all of these.
+
+Admins see the same meetings as everyone else, no more. Once you leave the Organization you can no longer read any meeting, including your own.
+
+## Share a meeting
+
+> Share yesterday's planning meeting with ben@contoso.com.
+>
+> Stop sharing the 10:00 call with Ben.
+
+Your colleague can then read the meeting and its Transcript. Name them by their work email address. You can share only with colleagues in your Organization, and only meetings you own. People you invited can read the meeting already, so you do not need to share it with them.
+
+When you stop sharing a meeting, any download link your colleague already has stops working too. Someone you invited keeps reading the meeting unless they declined.
+
 ## Good to know
 
-- You see only the meetings you own: the ones from your calendar and the ones you sent a Notetaker to. Nobody else can read your Transcripts yet.
 - A download link works for 15 minutes, and anyone who has it can download that Transcript without signing in. Do not paste it anywhere public. Ask again for a new link when it has expired.
 - If you ask for a Transcript while the Notetaker is still recording, your assistant hears that it is not ready yet and can try again later.
