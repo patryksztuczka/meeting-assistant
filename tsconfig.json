@@ -11,6 +11,9 @@
       "path": "packages/client-runtime"
     },
     {
+      "path": "packages/cloudflare"
+    },
+    {
       "path": "packages/core"
     },
     {
