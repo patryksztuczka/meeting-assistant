@@ -67,6 +67,7 @@ import type {
   LatestBotSession,
   MeetingRecord,
   MeetingRemoval,
+  RecordedMeeting,
 } from "./meeting.store.ts";
 import { MeetingPlanConflictError } from "./meetings.errors.ts";
 import type {
@@ -119,6 +120,7 @@ export interface MeetingsServiceApi {
     userId: UserId,
     id: MeetingId,
   ) => Effect.Effect<MeetingAccess, MeetingNotFoundError>;
+  readonly listRecordedMeetings: (userId: UserId) => Effect.Effect<ReadonlyArray<RecordedMeeting>>;
   readonly readBotSession: (id: BotSessionId) => Effect.Effect<Option.Option<BotSessionSnapshot>>;
   readonly readRecording: (id: BotSessionId) => Effect.Effect<Recording, RecordingReadError>;
   readonly discardCancelledRecording: (
@@ -552,6 +554,18 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         };
       });
 
+      const listRecordedMeetings = Effect.fn("MeetingsService.listRecordedMeetings")(function* (
+        userId: UserId,
+      ) {
+        const { members } = yield* organization.snapshot;
+
+        if (!isCurrentMember(members, userId)) {
+          return [];
+        }
+
+        return yield* store.listRecordedMeetings(userId);
+      });
+
       const readBotSession = Effect.fn("MeetingsService.readBotSession")(function* (
         id: BotSessionId,
       ) {
@@ -845,6 +859,7 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         getMeeting,
         listMeetings,
         requireAccess,
+        listRecordedMeetings,
         readBotSession,
         readRecording,
         discardCancelledRecording,

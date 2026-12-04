@@ -423,6 +423,23 @@ describe("MeetingsService.listMeetings", () => {
 });
 
 describe("MeetingsService for Transcripts and the sweep", () => {
+  it.effect("lists the recorded Meetings a current Member reads, and none to anyone else", () =>
+    withService(
+      {
+        listRecordedMeetings: (reader) =>
+          Effect.succeed([{ meetingId, title: Option.some(`read by ${reader}`) }]),
+      },
+      (service) =>
+        Effect.gen(function* () {
+          const member = yield* service.listRecordedMeetings(ana.id);
+          const stranger = yield* service.listRecordedMeetings(UserId.make("user-not-a-member"));
+
+          assert.deepStrictEqual(member, [{ meetingId, title: Option.some(`read by ${ana.id}`) }]);
+          assert.deepStrictEqual(stranger, []);
+        }),
+    ),
+  );
+
   it.effect("tells Transcripts the latest Bot Session's state and why", () =>
     withService(findsOnly(meeting([notAdmitted, recording])), (service) =>
       Effect.gen(function* () {

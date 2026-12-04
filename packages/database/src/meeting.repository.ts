@@ -44,6 +44,11 @@ const MeetingRow = Schema.Struct({
 
 type MeetingRow = typeof MeetingRow.Type;
 
+const RecordedMeetingRow = Schema.Struct({
+  meetingId: MeetingId,
+  title: Schema.OptionFromNullOr(Schema.String),
+});
+
 const CalendarTargetJson = Schema.Struct({
   iCalUId: ICalUId,
   startsAt: Schema.DateTimeUtcFromString,
@@ -412,6 +417,21 @@ export const MeetingRepositoryLayer = Layer.effect(
       Result: MeetingRow,
       execute: ({ reader, from, to }) =>
         selectMeetings(sql`"startsAt" >= ${from} and "startsAt" < ${to} and ${readableBy(reader)}`),
+    });
+
+    const findRecordedMeetings = SqlSchema.findAll({
+      Request: UserId,
+      Result: RecordedMeetingRow,
+      execute: (reader) => sql`
+        select "id" as "meetingId", "title" from "meetings"
+        where ${readableBy(reader)}
+          and exists (
+            select 1 from "bot_sessions"
+            where "bot_sessions"."meetingId" = "meetings"."id"
+              and "bot_sessions"."recordingStartedAt" is not null
+          )
+        order by "startsAt" desc, "id"
+      `,
     });
 
     const findSharesOfMeetings = SqlSchema.findAll({
@@ -1007,6 +1027,11 @@ export const MeetingRepositoryLayer = Layer.effect(
           Effect.flatMap(withDetails),
           Effect.orDie,
           Effect.withSpan("MeetingRepository.listMeetings"),
+        ),
+      listRecordedMeetings: (reader) =>
+        findRecordedMeetings(reader).pipe(
+          Effect.orDie,
+          Effect.withSpan("MeetingRepository.listRecordedMeetings"),
         ),
       share: ({ meetingId, memberId, sharedBy, at }) =>
         insertShare({ meetingId, userId: memberId, sharedBy, createdAt: at }).pipe(

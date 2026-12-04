@@ -64,6 +64,7 @@ export type {
   PlanApplied,
   PlanBaseRecord,
   PlanBasis,
+  RecordedMeeting,
   SentBot,
   SessionChange,
   ShareWrite,

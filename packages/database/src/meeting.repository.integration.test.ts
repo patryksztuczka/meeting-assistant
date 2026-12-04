@@ -339,6 +339,67 @@ describe("MeetingStore on Postgres", () => {
       }),
     );
 
+    it.effect("lists the readable Meetings with a Recording, newest first, with their titles", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+
+        const record = (botSessionId: BotSessionId, startedAt: DateTime.Utc) =>
+          store.commitChange(botSessionId, 0, {
+            state: "recording",
+            reason: "admitted",
+            detail: Option.none(),
+            recordingStartedAt: startedAt,
+          });
+
+        const invitedPlan = yield* applied(
+          store,
+          planWrite(
+            freshICalUId(),
+            planned(freshLink(), {
+              startsAt: at("2027-06-01T10:00:00.000Z"),
+              endsAt: at("2027-06-01T10:30:00.000Z"),
+              title: Option.some("Umowa z Acme"),
+            }),
+          ),
+        );
+
+        const owned = yield* store.sendAdHoc(
+          adHoc({ ownerId: bob, link: freshLink(), sentAt: at("2027-06-02T10:00:00.000Z") }),
+        );
+
+        const notRecorded = yield* store.sendAdHoc(
+          adHoc({ ownerId: bob, link: freshLink(), sentAt: at("2027-06-03T10:00:00.000Z") }),
+        );
+
+        const unreadable = yield* store.sendAdHoc(
+          adHoc({ ownerId: carol, link: freshLink(), sentAt: at("2027-06-04T10:00:00.000Z") }),
+        );
+
+        yield* record(wokenSession(invitedPlan), at("2027-06-01T10:01:00.000Z"));
+        yield* record(owned.botSessionId, at("2027-06-02T10:01:00.000Z"));
+        yield* record(unreadable.botSessionId, at("2027-06-04T10:01:00.000Z"));
+
+        const ours = new Set([
+          plannedMeetingId(invitedPlan),
+          owned.meetingId,
+          notRecorded.meetingId,
+          unreadable.meetingId,
+        ]);
+
+        const listed = (yield* store.listRecordedMeetings(bob)).filter((meeting) =>
+          ours.has(meeting.meetingId),
+        );
+
+        assert.deepStrictEqual(
+          listed.map((meeting) => [meeting.meetingId, Option.getOrNull(meeting.title)]),
+          [
+            [owned.meetingId, null],
+            [plannedMeetingId(invitedPlan), "Umowa z Acme"],
+          ],
+        );
+      }),
+    );
+
     it.effect("returns the active Bot Session when the link is sent again", () =>
       Effect.gen(function* () {
         const store = yield* MeetingStore;

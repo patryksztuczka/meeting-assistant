@@ -80,6 +80,11 @@ export interface MeetingRecord {
   readonly sharedWith: ReadonlyArray<UserId>;
 }
 
+export interface RecordedMeeting {
+  readonly meetingId: MeetingId;
+  readonly title: Option.Option<string>;
+}
+
 export interface MeetingRange {
   readonly from: DateTime.Utc;
   readonly to: DateTime.Utc;
@@ -208,6 +213,7 @@ export interface MeetingStoreApi {
     reader: UserId,
     range: MeetingRange,
   ) => Effect.Effect<ReadonlyArray<MeetingRecord>>;
+  readonly listRecordedMeetings: (reader: UserId) => Effect.Effect<ReadonlyArray<RecordedMeeting>>;
   readonly share: (write: ShareWrite) => Effect.Effect<void>;
   readonly unshare: (meetingId: MeetingId, memberId: UserId) => Effect.Effect<void>;
   readonly loadBotSession: (id: BotSessionId) => Effect.Effect<Option.Option<BotSessionRecord>>;
