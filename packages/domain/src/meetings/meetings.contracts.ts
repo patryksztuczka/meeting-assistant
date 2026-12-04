@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { OpenApi } from "effect/http-api";
 
 import { HttpAuthentication } from "../identity/authentication.ts";
+import { NotAMemberError } from "../organization/organization.errors.ts";
 import {
   BotNotCancellableError,
   BotSessionUnreachableError,
@@ -27,10 +28,10 @@ import {
 export const SendBot = defineContract("sendBot", {
   title: "Send a Notetaker",
   description:
-    "Send a Notetaker to a Microsoft Teams or Google Meet meeting by its join link. It joins as a guest named after the signed-in User, waits in the lobby until someone lets it in, records the meeting and makes a Transcript. Sending the same link again while its Notetaker is still active returns that Meeting and sends nothing new. Returns the Meeting with its Bot Sessions, newest first; call getMeeting later to follow its state.",
+    "Send a Notetaker to a Microsoft Teams or Google Meet meeting by its join link. It joins as a guest named after the signed-in User, waits in the lobby until someone lets it in, records the meeting and makes a Transcript. Sending the same link again while its Notetaker is still active returns that Meeting and sends nothing new. Returns the Meeting with its Bot Sessions, newest first; call getMeeting later to follow its state. Fails with NotAMemberError when the signed-in User is not a Member.",
   input: Schema.Struct({ meetingLink: MeetingLink }),
   output: Meeting,
-  failure: Schema.Never,
+  failure: NotAMemberError,
   annotations: { openWorld: true },
   http: { method: "POST", path: "/", status: 201 },
 });

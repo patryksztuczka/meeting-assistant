@@ -6,6 +6,7 @@ import { BotReport } from "@meeting-assistant/domain/meetings/bot-protocol";
 import { Meeting, MeetingSummary } from "@meeting-assistant/domain/meetings/meeting";
 import type { MeetingId } from "@meeting-assistant/domain/meetings/meeting";
 import { MeetingNotFoundError } from "@meeting-assistant/domain/meetings/meeting.errors";
+import { NotAMemberError } from "@meeting-assistant/domain/organization/organization.errors";
 import {
   GetTranscriptResult,
   SearchTranscriptsResult,
@@ -355,7 +356,7 @@ layer(WorldLayer, { excludeTestServices: true })("Access to Meetings and Transcr
   );
 
   it.effect(
-    "a Member who leaves the Organization loses Access to the Meetings they could read",
+    "a Member who leaves the Organization loses Access to the Meetings they could read and sends no Notetaker",
     () =>
       Effect.gen(function* () {
         const world = yield* CalendarWorld;
@@ -374,12 +375,27 @@ layer(WorldLayer, { excludeTestServices: true })("Access to Meetings and Transcr
 
         const after = yield* refusalFor(leaver, meetingId);
         const foundAfter = yield* foundOn(leaver, "2027-01-18");
+        const meetingLink = "https://meet.google.com/lea-left-org";
+
+        const sentOverHttp = yield* send(
+          httpRequest(leaver, "POST", "/api/meetings", { meetingLink }),
+        );
+
+        const sentOverMcp = yield* readToolErrorText(
+          yield* send(toolCall(leaver, "sendBot", { meetingLink })),
+        );
 
         assert.isTrue(GetTranscriptResult.guards.Inline(before));
         assert.strictEqual(foundBefore.length, 6);
         assert.strictEqual(after.meetingId, meetingId);
         assert.deepStrictEqual(yield* listedOn(leaver, "2027-01-18"), []);
         assert.deepStrictEqual(foundAfter, []);
+        assert.strictEqual(sentOverHttp.status, 403);
+        assert.strictEqual(
+          (yield* readJson(NotAMemberError, sentOverHttp))._tag,
+          "NotAMemberError",
+        );
+        assert.strictEqual(sentOverMcp, new NotAMemberError().message);
       }).pipe(Effect.provide(TestClock.layer())),
   );
 });

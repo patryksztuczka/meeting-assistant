@@ -50,6 +50,8 @@ The Notetaker joins as a guest named after you, for example "Alice Smith Notetak
 
 Sending the same link again while the Notetaker is still there does nothing new. Your assistant gets back the meeting it already sent to.
 
+Only Members of the Organization can send a Notetaker. If you joined recently, you become a Member after the next directory sync.
+
 ## Check on a meeting
 
 Ask what happened:

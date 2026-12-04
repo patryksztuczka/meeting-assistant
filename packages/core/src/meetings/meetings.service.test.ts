@@ -180,6 +180,10 @@ const withService = <A, E>(
                   connection: Option.none(),
                   members: [memberOf(ana)],
                 }),
+                requireMember: (user) =>
+                  user.id === ana.id
+                    ? Effect.succeed(memberOf(ana))
+                    : Effect.fail(new NotAMemberError()),
               }),
               Layer.mock(CalendarService, {}),
               Layer.mock(BotPolicyStore, {}),
@@ -269,6 +273,35 @@ describe("MeetingsService.sendBot", () => {
           assert.strictEqual(sent.botSessions[0]?.state, "recording");
         }),
     ),
+  );
+
+  it.effect("refuses a User who is not a current Member and sends nothing", () =>
+    Effect.gen(function* () {
+      const sends = yield* Ref.make(0);
+
+      yield* withService(
+        {
+          sendAdHoc: () =>
+            Effect.as(
+              Ref.update(sends, (count) => count + 1),
+              {
+                meetingId,
+                botSessionId: secondSessionId,
+                created: true,
+              },
+            ),
+        },
+        (service, mailbox) =>
+          Effect.gen(function* () {
+            const error = yield* Effect.flip(service.sendBot(outsider, link));
+
+            assert.strictEqual(error._tag, "NotAMemberError");
+            assert.deepStrictEqual(yield* Ref.get(mailbox.sent), []);
+          }),
+      );
+
+      assert.strictEqual(yield* Ref.get(sends), 0);
+    }),
   );
 });
 

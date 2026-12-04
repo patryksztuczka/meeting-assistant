@@ -97,7 +97,7 @@ export interface DeletableMeeting {
 }
 
 export interface MeetingsServiceApi {
-  readonly sendBot: (owner: User, link: MeetingLink) => Effect.Effect<Meeting>;
+  readonly sendBot: (owner: User, link: MeetingLink) => Effect.Effect<Meeting, NotAMemberError>;
   readonly cancelBot: (
     userId: UserId,
     id: MeetingId,
@@ -463,6 +463,8 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
         owner: User,
         link: MeetingLink,
       ) {
+        yield* organization.requireMember(owner);
+
         const { policy, members } = yield* organization.snapshot;
         const now = yield* DateTime.now;
 
