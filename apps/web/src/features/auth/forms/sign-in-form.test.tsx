@@ -45,7 +45,7 @@ describe("SignInPage", () => {
     await fillAndSubmit();
 
     expect(await screen.findByText("elsewhere")).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/todos");
+    expect(router.state.location.pathname).toBe("/");
     expect(followRedirect).not.toHaveBeenCalled();
   });
 

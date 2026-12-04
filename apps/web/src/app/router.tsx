@@ -12,13 +12,14 @@ import {
   SignInPage,
   SignUpPage,
 } from "../features/auth/index.ts";
+import { HomePage } from "../features/home/index.ts";
 import { TodosPage } from "../features/todos/index.ts";
-import { WelcomePage } from "../features/welcome/index.ts";
 import { AppLayout } from "./app-layout.tsx";
 import { NotFoundPage, RouteError } from "./route-error.tsx";
 import { SignedInLayout } from "./signed-in-layout.tsx";
 
 export const privateRoutes: Array<RouteObject> = [
+  { index: true, element: <HomePage /> },
   {
     path: "todos",
     element: <TodosPage />,
@@ -37,7 +38,6 @@ export const routes: Array<RouteObject> = [
     children: [
       {
         children: [
-          { index: true, element: <WelcomePage /> },
           { path: "sign-in", loader: redirectSignedIn, element: <SignInPage /> },
           { path: "sign-up", loader: redirectSignedIn, element: <SignUpPage /> },
           { path: "check-email", element: <CheckEmailPage /> },

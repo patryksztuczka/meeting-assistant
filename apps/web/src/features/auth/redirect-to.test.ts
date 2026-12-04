@@ -7,10 +7,10 @@ describe("safeRedirectTo", () => {
     expect(safeRedirectTo("/todos?filter=open#top")).toBe("/todos?filter=open#top");
   });
 
-  it("falls back to the todos page when there is no target", () => {
-    expect(safeRedirectTo(null)).toBe("/todos");
-    expect(safeRedirectTo(undefined)).toBe("/todos");
-    expect(safeRedirectTo("")).toBe("/todos");
+  it("falls back to the home page when there is no target", () => {
+    expect(safeRedirectTo(null)).toBe("/");
+    expect(safeRedirectTo(undefined)).toBe("/");
+    expect(safeRedirectTo("")).toBe("/");
   });
 
   it("refuses targets that leave the app", () => {
@@ -21,7 +21,7 @@ describe("safeRedirectTo", () => {
       "javascript:alert(1)",
       "todos",
     ]) {
-      expect(safeRedirectTo(target)).toBe("/todos");
+      expect(safeRedirectTo(target)).toBe("/");
     }
   });
 });

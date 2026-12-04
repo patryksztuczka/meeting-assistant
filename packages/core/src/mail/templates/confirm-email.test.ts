@@ -26,11 +26,10 @@ describe("confirmEmail", () => {
     expect(mail.text).toContain(data.url);
   });
 
-  it("loads the wordmark and the beaver from the app origin", () => {
+  it("links the wordmark to the app origin", () => {
     const mail = confirmEmail(data);
 
-    expect(mail.html).toContain('src="https://app.example.com/email/wordmark.png"');
-    expect(mail.html).toContain('src="https://app.example.com/email/beaver-head.png"');
+    expect(mail.html).toContain('href="https://app.example.com"');
   });
 
   it("escapes what the user typed", () => {

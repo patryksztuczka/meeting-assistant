@@ -1,5 +1,3 @@
-import errorSticker from "../assets/app-error.png";
-import notFoundSticker from "../assets/not-found.png";
 import { m } from "../paraglide/messages.js";
 import { Wordmark } from "../shared/brand/wordmark.tsx";
 import { ErrorScreen } from "./error-screen.tsx";
@@ -15,7 +13,6 @@ export const AppErrorPage = ({ notFound = false }: { readonly notFound?: boolean
     </header>
     <main className="flex-1">
       <ErrorScreen
-        sticker={notFound ? notFoundSticker : errorSticker}
         title={notFound ? m.not_found_title() : m.error_title()}
         description={notFound ? m.not_found_body() : m.error_body()}
         reload={!notFound}

@@ -12,7 +12,7 @@ A provider's SDK called from the auth code would tie sign-up to one vendor and m
 
 - `MAIL_TRANSPORT` has no default. A deploy without it fails while the api starts, so production never runs with verification required and no way to deliver the link.
 - Before the first deploy, the project adds its production transport: `packages/mail/src/<transport>.ts` exporting `{ layer, layerConfig }` for `Mailer`, which maps delivery failures to `MailDeliveryError`. Export it from `packages/mail/src/index.ts`, add its name to the `MAIL_TRANSPORT` literals in `apps/api/src/app.layer.ts` and the enum in `.env.schema`, and declare its secrets in `.env.schema`. An HTTP API (Resend, Postmark, Amazon SES, Mailgun) works on every host; SMTP works on the Node host; on the Cloudflare host, Cloudflare Email Service is a binding on the Worker.
-- The sender address comes from `MAIL_FROM_EMAIL` and `MAIL_FROM_NAME`; templates load the wordmark and the beaver from the app's own origin (`apps/web/public/email/`).
+- The sender address comes from `MAIL_FROM_EMAIL` and `MAIL_FROM_NAME`; templates link the wordmark to the app's own origin.
 - A new email is a new template with its unit test, sent from the code that needs it; it never calls an adapter directly.
 
 ## Considered options

@@ -29,9 +29,9 @@ const SIGNED_OUT_API = new Map([
 ]);
 
 const PAGES = [
-  { path: "/", element: 'a[href="/sign-up"]', landsOn: "/" },
+  { path: "/", element: 'input[type="email"]', landsOn: "/sign-in?redirectTo=%2F" },
   { path: "/todos", element: 'input[type="email"]', landsOn: "/sign-in?redirectTo=%2Ftodos" },
-  { path: "/no-such-page", element: 'img[src*="not-found"]', landsOn: "/no-such-page" },
+  { path: "/no-such-page", element: "h2", landsOn: "/no-such-page" },
 ];
 
 function assetPath(dist, pathname) {

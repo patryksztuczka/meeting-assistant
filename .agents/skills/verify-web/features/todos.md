@@ -8,7 +8,7 @@ Code: `apps/web/src/features/todos/`, contracts in `packages/domain/src/todos/to
 
 ## How to reach it
 
-Sign in as `demo@example.com` / `demo12345` (the doctor creates the user). `/` and a successful sign-in both land on `/todos`. Signed out, `/todos` redirects to `/sign-in`.
+Sign in as `demo@example.com` / `demo12345` (the doctor creates the user). A successful sign-in lands on `/`; open `/todos` from there. Signed out, `/todos` redirects to `/sign-in`.
 
 ## Drive
 

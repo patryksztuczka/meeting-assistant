@@ -27,7 +27,7 @@ describe("error recovery", () => {
       </ErrorBoundary>,
     );
 
-    expect(screen.getByRole("heading", { name: "We sprang a leak." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Something went wrong." })).toBeInTheDocument();
     expectRecovery();
     report.mockRestore();
   });
@@ -55,14 +55,16 @@ describe("error recovery", () => {
 
     render(<RouterProvider router={router} />);
 
-    expect(await screen.findByRole("heading", { name: "We sprang a leak." })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Something went wrong." }),
+    ).toBeInTheDocument();
     expectRecovery();
   });
 
   it("shows the not-found screen for a missing URL", () => {
     render(<NotFoundPage />);
 
-    expect(screen.getByRole("heading", { name: "Nothing built here yet." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Page not found." })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("button", { name: "Reload page" })).not.toBeInTheDocument();
   });

@@ -67,8 +67,8 @@ pnpm -s browser snapshot -i
 pnpm -s browser fill @e1 "demo@example.com"
 pnpm -s browser fill @e2 "demo12345"
 pnpm -s browser click @e3
-pnpm -s browser wait --url "**/todos"
-pnpm -s browser screenshot "$EVIDENCE/todos.png"
+pnpm -s browser wait --url "$WEB/"
+pnpm -s browser screenshot "$EVIDENCE/home.png"
 pnpm -s browser record stop
 pnpm -s browser errors
 pnpm -s browser console
