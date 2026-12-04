@@ -33,19 +33,27 @@ Someone who joins your Microsoft tenant shows up after the next Directory sync, 
 
 The Organization Policy holds the rules for every Meeting:
 
-| Rule                    | Starts as           | What it decides                                                            |
-| ----------------------- | ------------------- | -------------------------------------------------------------------------- |
-| Default Bot Policy      | all                 | which Meetings get a Notetaker for Members who have not chosen             |
-| Notetaker name template | `{Owner} Notetaker` | the name the Notetaker joins with; it must contain `{Owner}`               |
-| Lobby timeout           | 30 minutes          | how long a Notetaker waits in the Lobby before it gives up                 |
-| Leave rules             | 2 and 240 minutes   | how long it stays alone in a meeting, and the longest it records           |
-| Retention period        | 365 days            | how long Recordings and Transcripts are kept. Nothing is deleted by it yet |
+| Rule                    | Starts as           | What it decides                                                                 |
+| ----------------------- | ------------------- | ------------------------------------------------------------------------------- |
+| Default Bot Policy      | all                 | which Meetings get a Notetaker for Members who have not chosen                  |
+| Notetaker name template | `{Owner} Notetaker` | the name the Notetaker joins with; it must contain `{Owner}`                    |
+| Lobby timeout           | 30 minutes          | how long a Notetaker waits in the Lobby before it gives up                      |
+| Leave rules             | 2 and 240 minutes   | how long it stays alone in a meeting, and the longest it records                |
+| Retention period        | 90 days             | how long after a meeting ends its audio and Transcript are kept, from 1 to 3650 |
 
 > What is our Organization Policy?
 >
 > Name Notetakers "{Owner}'s notes" and let them wait 15 minutes in the lobby.
 
 Every Member can read the policy. Only an Admin can change it. A change reaches Meetings already planned within five minutes. A Notetaker already in a meeting keeps the rules it joined with.
+
+### Retention period
+
+Once a day, meeting-assistant deletes every meeting that ended longer ago than the Retention period, with its audio and its Transcript. Nobody can bring a deleted meeting back. Shortening the period deletes the older meetings at the next daily run, so check the number before you change it:
+
+> Keep recordings and transcripts for 30 days.
+
+A meeting whose Notetaker is still busy with it is never deleted. An Admin can also delete one meeting at once, whoever owns it ([Delete a meeting](meetings.md#delete-a-meeting)).
 
 ## Make someone an Admin
 

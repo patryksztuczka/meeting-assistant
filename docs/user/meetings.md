@@ -102,6 +102,18 @@ Your colleague can then read the meeting and its Transcript. Name them by their 
 
 When you stop sharing a meeting, any download link your colleague already has stops working too. Someone you invited keeps reading the meeting unless they declined.
 
+## Delete a meeting
+
+> Delete the recording and transcript of yesterday's 1:1 with Ana.
+
+This deletes the meeting's audio, its Transcript and everything else kept about it, for everyone who could read it. Nobody can find or read it afterwards, its download links stop working, and there is no undo. Your assistant should ask you to confirm first.
+
+Only the meeting's Owner or an Admin can delete it. You cannot delete a meeting while its Notetaker is still on its way, in the meeting or making the Transcript. Cancel the Notetaker or wait until the Transcript is ready. You also cannot delete a calendar meeting before it has ended. Skip it if you do not want a Notetaker there.
+
+## How long meetings are kept
+
+meeting-assistant deletes a meeting with its audio and Transcript once the Organization's Retention period has passed since the meeting ended. That is 90 days unless an Admin changed it. For a meeting you sent a Notetaker to by link, the time counts from when the Notetaker left. Deleting runs once a day, so a meeting can stay up to a day longer. When an Admin shortens the Retention period, the next run deletes the older meetings.
+
 ## Good to know
 
 - A download link works for 15 minutes, and anyone who has it can download that Transcript without signing in. Do not paste it anywhere public. Ask again for a new link when it has expired.
