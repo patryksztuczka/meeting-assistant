@@ -493,7 +493,8 @@ export const MeetingRepositoryLayer = Layer.effect(
     const recordPlannedMeeting = SqlSchema.void({
       Request: PlannedMeeting,
       execute: ({ iCalUId, meetingId, startsAt }) => sql`
-        update "calendar_plans" set "meetingId" = ${meetingId}, "startsAt" = ${startsAt}
+        update "calendar_plans"
+        set "meetingId" = ${meetingId}, "startsAt" = coalesce(${startsAt}, "startsAt")
         where "iCalUId" = ${iCalUId}
       `,
     });
@@ -819,7 +820,9 @@ export const MeetingRepositoryLayer = Layer.effect(
       yield* recordPlannedMeeting({
         iCalUId: write.iCalUId,
         meetingId,
-        startsAt: Option.map(meeting, ({ startsAt }) => startsAt),
+        startsAt: Option.orElse(write.startsAt, () =>
+          Option.map(meeting, ({ startsAt }) => startsAt),
+        ),
       });
 
       return { meetingId, wake };

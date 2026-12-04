@@ -858,6 +858,39 @@ describe("MeetingsService.syncFromCalendar", () => {
     ),
   );
 
+  it.effect(
+    "records the start of a Calendar Event that is not a Meeting, so the sweep finds it",
+    () =>
+      withPlanning(
+        {
+          groups: [
+            teamsMeeting(occurrenceId(2), 1, {
+              onlineMeetingUrl: Option.none(),
+              startsAt: at("13:00"),
+              endsAt: at("13:30"),
+            }),
+            teamsMeeting(occurrenceId(3), 1),
+          ],
+        },
+        (service, planning) =>
+          Effect.gen(function* () {
+            yield* service.syncFromCalendar([occurrenceId(2), occurrenceId(3)]);
+
+            const starts = Object.fromEntries(
+              (yield* Ref.get(planning.writes)).map((write) => [
+                write.plan._tag,
+                Option.getOrNull(Option.map(write.startsAt, DateTime.formatIso)),
+              ]),
+            );
+
+            assert.deepStrictEqual(starts, {
+              CalendarMeeting: "2026-12-04T10:00:00.000Z",
+              NotAMeeting: "2026-12-04T13:00:00.000Z",
+            });
+          }),
+      ),
+  );
+
   it.effect("writes nothing when the Meeting is planned again from the same calendar", () =>
     withPlanning({ groups: [teamsMeeting(occurrenceId(1), 1)] }, (service, planning) =>
       Effect.gen(function* () {

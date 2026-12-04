@@ -164,6 +164,7 @@ export interface CalendarPlanWrite {
   readonly expectedVersion: Option.Option<number>;
   readonly basis: PlanBasis;
   readonly plan: CalendarPlan;
+  readonly startsAt: Option.Option<DateTime.Utc>;
   readonly newBotSession: Option.Option<CalendarBotSession>;
   readonly at: DateTime.Utc;
 }

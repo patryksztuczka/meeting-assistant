@@ -28,10 +28,15 @@ import type {
   NotAMemberError,
   NotAnAdminError,
 } from "@meeting-assistant/domain/organization/organization.errors";
-import { Context, DateTime, Duration, Effect, Layer, Option } from "effect";
+import { Array as Arr, Context, DateTime, Duration, Effect, Layer, Option } from "effect";
 
 import { CalendarService } from "../calendar/index.ts";
-import type { CalendarUnavailableError, ICalUId, TimeWindow } from "../calendar/index.ts";
+import type {
+  CalendarEventGroup,
+  CalendarUnavailableError,
+  ICalUId,
+  TimeWindow,
+} from "../calendar/index.ts";
 import { OrganizationService, leaveRulesOf, lobbyTimeoutOf } from "../organization/index.ts";
 import type { OrganizationSnapshot } from "../organization/index.ts";
 import { BotPolicyStore } from "./bot-policy.store.ts";
@@ -129,6 +134,14 @@ const WAKE_CONCURRENCY = 4;
 const PLAN_CONCURRENCY = 4;
 
 const PLANNING_HORIZON = Duration.days(14);
+
+const earliestStartOf = (group: CalendarEventGroup): Option.Option<DateTime.Utc> =>
+  Arr.head(
+    Arr.sort(
+      group.copies.map((copy) => copy.startsAt),
+      DateTime.Order,
+    ),
+  );
 
 const NOTHING_SENT = "No Notetaker has been sent to this meeting.";
 
@@ -314,6 +327,9 @@ export class MeetingsService extends Context.Service<MeetingsService, MeetingsSe
           expectedVersion: Option.map(state, (found) => found.version),
           basis,
           plan,
+          startsAt: CalendarPlan.guards.CalendarMeeting(plan)
+            ? Option.some(plan.startsAt)
+            : earliestStartOf(group),
           newBotSession,
           at: now,
         });

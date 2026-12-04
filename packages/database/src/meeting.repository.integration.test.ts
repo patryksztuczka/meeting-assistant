@@ -107,6 +107,7 @@ const planWrite = (
   expectedVersion: Option.none(),
   basis: { calendarRevision: 1, organizationVersion: 1 },
   plan,
+  startsAt: CalendarPlan.guards.CalendarMeeting(plan) ? Option.some(plan.startsAt) : Option.none(),
   newBotSession: Option.some({ scheduledFor: joinTimeOf(plan), rules }),
   at: at("2027-02-01T08:00:00.000Z"),
   ...overrides,
@@ -1260,6 +1261,52 @@ describe("MeetingStore on Postgres", () => {
         assert.deepStrictEqual(bases, [
           { iCalUId: atStart, calendarRevision: 4, organizationVersion: 2 },
           { iCalUId: inside, calendarRevision: 4, organizationVersion: 2 },
+        ]);
+      }),
+    );
+
+    it.effect("lists a plan that makes no Meeting by the start it was planned with", () =>
+      Effect.gen(function* () {
+        const store = yield* MeetingStore;
+        const noLink = freshICalUId();
+        const gone = freshICalUId();
+        const basis = { calendarRevision: 3, organizationVersion: 2 };
+
+        yield* applied(
+          store,
+          planWrite(noLink, notAMeeting("no_meeting_link"), {
+            basis,
+            startsAt: Option.some(at("2032-06-03T09:00:00.000Z")),
+            newBotSession: Option.none(),
+          }),
+        );
+
+        yield* applied(
+          store,
+          planWrite(gone, notAMeeting("no_meeting_link"), {
+            basis,
+            startsAt: Option.some(at("2032-06-04T09:00:00.000Z")),
+            newBotSession: Option.none(),
+          }),
+        );
+
+        yield* applied(
+          store,
+          planWrite(gone, notAMeeting("no_copies"), {
+            expectedVersion: Option.some(1),
+            basis: { calendarRevision: 4, organizationVersion: 2 },
+            newBotSession: Option.none(),
+          }),
+        );
+
+        const bases = yield* store.planBases({
+          from: at("2032-06-01T00:00:00.000Z"),
+          to: at("2032-06-15T00:00:00.000Z"),
+        });
+
+        assert.deepStrictEqual(bases, [
+          { iCalUId: noLink, calendarRevision: 3, organizationVersion: 2 },
+          { iCalUId: gone, calendarRevision: 4, organizationVersion: 2 },
         ]);
       }),
     );
