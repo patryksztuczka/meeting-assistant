@@ -35,11 +35,11 @@ A Member's choice that one Meeting gets no Notetaker, which leaves their Bot Pol
 _Avoid_: Opt out, exclude, cancel (that ends a Bot Session)
 
 **Access**:
-A Member's right to read a Meeting and its Transcript. The Owner and every Member the Calendar Event invites who has not declined have it from the start; anyone else needs a Share. Only a current Member has Access.
+A Member's right to read a Meeting and its Transcript. The Owner and every Member the Calendar Event invites who has not declined have it from the start; anyone else needs a Share. Only a current Member has Access, and an Admin has no more of it than any other Member (Meetings ADR 0007).
 _Avoid_: Permission, visibility, ACL, rights
 
 **Share**:
-Access one Member gives another for one Meeting. Unsharing takes it back. A Share goes only to a Member.
+Access a Meeting's Owner gives another Member for that Meeting. Unsharing takes it back. A Share goes only to a Member, and only the Owner shares or unshares (Meetings ADR 0007).
 _Avoid_: Invite, grant, public link
 
 ### The Bot
