@@ -5,18 +5,21 @@ Find what you need by who you are.
 ## I use the product
 
 - [Signing in](user/sign-in.md)
-- [Connecting an AI assistant](user/ai-assistants.md)
-- [Notetakers and Transcripts](user/meetings.md)
+- [Connecting an AI assistant](user/ai-assistants.md): connecting the MCP server and what to ask
+- [Notetakers and Transcripts](user/meetings.md): what the Notetaker does in a meeting, Bot Policies, Skip, Transcripts and Search
 - [Running your Organization](user/organization.md): connecting Microsoft 365, the Organization Policy, Admins and Bot Policies
 
 ## I run or deploy it
 
-The [README](../README.md) has the quickstart. The runbooks:
+The [README](../README.md) has the quickstart. Setting it up for your own Organization starts at [Set up your Organization](operations/setup.md), which puts the other pages in order, from a fork to the first recorded meeting. The runbooks:
 
-- [Local development](operations/development.md): the dev stack, ports, mail, environment variables, social sign-in
-- [Deploy](operations/deploy.md): Alchemy, the Cloudflare Worker, the database and the mail transport
+- [Set up your Organization](operations/setup.md): the order of everything below, and what the first real run has to confirm
+- [Local development](operations/development.md): the dev stack, ports, the Dev sign-in, making the demo user a Member, the fake meeting, environment variables
+- [Deploy](operations/deploy.md): what the Alchemy stack creates (Worker, Hyperdrive, Durable Object, Container, R2, Queues and dead-letter queues, crons), every production variable, the origin and the logs
 - [Register the Entra app](operations/entra-app.md): Microsoft sign-in, Admin Consent and calendar access
+- [Teams settings](operations/teams-tenant.md): anonymous join, bot detection and the Lobby, which decide whether the Notetaker gets into a Teams meeting
 - [Graph change notifications](operations/graph-webhooks.md): the public origin, the webhook routes, `clientState`, subscription upkeep and how to see what is subscribed
+- [When the Notetaker stops joining](operations/notetaker-runbook.md): reading the State history and the Bot's logs, where the selectors live, reproducing with a live or fake meeting
 - [CI](operations/ci.md): the stages and what each one checks
 
 ## I work on this repository

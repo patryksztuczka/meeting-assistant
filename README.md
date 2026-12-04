@@ -32,7 +32,7 @@ pnpm run deploy      # builds, migrates, then alchemy deploy; plain `pnpm deploy
 
 You need a Cloudflare account and a Postgres reachable from the internet, such as Neon. [Deploy](docs/operations/deploy.md) covers both.
 
-Members sign in with Microsoft, so a deploy also needs an app registered in the Organization's Entra tenant ([Entra app](docs/operations/entra-app.md)).
+Members sign in with Microsoft, so a deploy also needs an app registered in the Organization's Entra tenant ([Entra app](docs/operations/entra-app.md)). [Set up your Organization](docs/operations/setup.md) puts every step in order, from a fork to the first recorded meeting.
 
 ## Thanks
 
