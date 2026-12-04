@@ -61,7 +61,7 @@ const present = (value: string | null | undefined): Option.Option<string> =>
 
 const withMillis = (value: string) => value.trim().replace(/(\.\d{3})\d+/, "$1");
 
-const instantOf = (value: string): Option.Option<DateTime.Utc> =>
+export const instantOf = (value: string): Option.Option<DateTime.Utc> =>
   Option.map(DateTime.make(withMillis(value)), DateTime.toUtc);
 
 const wallClockOf = (value: typeof DateTimeTimeZone.Type): Option.Option<DateTime.Utc> => {
